@@ -8,8 +8,8 @@ description: rules/{ticker}.json의 가설(DETERMINISTIC/AGENT)을 2-Track 하�
 ## 1. 상태 및 트랙별 처리 기준
 - `AUTO_MONITOR`: `execution_mode`에 따라 `Track A (DETERMINISTIC)` 또는 `Track B (AGENT)`로 평가한다.
 - `NEEDS_THRESHOLD` / `NO_SOURCE`: 자동 판정을 수행하지 않고 `SKIPPED` 처리한다.
-- 기한 만료(`as_of_date > deadline`): 트랙과 무관하게 결정론적으로 `DEADLINE_EXPIRED` 알람을 생성한다.
-- **`Track A (DETERMINISTIC)`**: 결정론적 Python 엔진(`evaluate_rule`)이 `condition`(`NUMERIC` / `EVENT`)을 100% 오차 없이 평가한다.
+- 기한 만료(`as_of_date > deadline`): 일반 방어선(`FLOOR`)·`EVENT`·`AGENT`는 결정론적으로 `DEADLINE_EXPIRED` 알람을 생성한다. 단, 미래 목표·램프업(`target_type="TARGET"`) 가설은 기한 도달·경과 시 최신 관측치로 **목표 달성(`POSITIVE`) vs 미달 확정(`NEGATIVE`)**을 먼저 판정하고 관측치 부재 시에만 `DEADLINE_EXPIRED` 처리한다.
+- **`Track A (DETERMINISTIC)`**: 결정론적 Python 엔진(`evaluate_rule`)이 `condition`(`NUMERIC` — `FLOOR`/`TARGET` 분리 — 또는 `EVENT`)을 100% 오차 없이 평가한다. `EVENT`는 직전 브리핑의 `seen_event_ids`와 대조해 기노출 기사·공시를 LLM 검증 전에 사전 필터링한다.
 - **`Track B (AGENT)`**: `monitor_agent`가 `monitoring_method`를 해석해 시계열 MCP(`query_macro_series`, `query_stock_series`) 등 읽기 전용 도구를 호출하고 판정한다.
 
 ## 2. `Track B (AGENT)` 시계열 비교 절차

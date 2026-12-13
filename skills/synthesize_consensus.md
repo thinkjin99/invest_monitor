@@ -41,5 +41,5 @@ description: 최근 3개월 활성 증권사별 모니터링 룰을 의미 단�
 
 ## 4. `source` 및 `execution_mode` 선택 기준
 - 클러스터 내 증권사 중 `DATA SOURCE CATALOG`에 등록된 유효 `source(provider, query_key)`를 제시한 곳이 다수이고 해당 지표가 실제로 매핑 가능하면 그 `source`를 채택한다.
-- CPO 가격, 정제공장 가동률, 가스전 세부 생산량 등 카탈로그에 없는 선행 지표는 `provider="none"`, `query_key="none"`으로 유지한다.
+- 정제공장 가동률, 가스전 세부 생산량, 회사별 실현 ASP, 단위비용 등 카탈로그에 없는 선행 지표는 `provider="none"`, `query_key="none"`으로 유지한다.
 - 시계열 이동평균 비교 등 복합 계산 절차(`AGENT`)가 핵심인 클러스터만 `execution_mode="AGENT"`로 지정하고, 나머지는 `DETERMINISTIC`을 사용한다.
