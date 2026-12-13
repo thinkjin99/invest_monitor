@@ -627,7 +627,7 @@ def render_daily_briefing_html(report: DailyBriefingReport) -> str:
     }}
     .table-wrap {{ overflow-x: auto; }}
     table {{ width: 100%; border-collapse: collapse; font-size: 12px; }}
-    th {{ text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 600; }}
+    th {{ text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 600; white-space: nowrap; }}
     td {{ padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }}
     tr:last-child td {{ border-bottom: none; }}
     .row-title {{ font-weight: 600; color: var(--fg); }}
