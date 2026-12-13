@@ -65,6 +65,7 @@ specs/
       │   ├── 삼성증권.md                             # Stage 1A 최신본: 증권사별 현재 관점 스냅샷
       │   └── 키움증권.md
       ├── final.md                                   # Stage 1B 최신본: 활성 증권사 합의 최종 명세 (사람 편집 지점)
+      ├── sources.md                                 # ★ 종목별 커스텀 데이터 수집 지침서 (Tier 2 collector_agent 참조)
       ├── .state.json                                # 처리 완료 리포트 목록·해시, 증권사별 최신 발간일, 종합 입력 지문
       └── history/                                   # ★ 모든 변경 이력 통합 폴더 (임시 폴더·외부 history 분산 금지)
           ├── CHANGELOG.md                           # ★ 사람이 흐름을 한눈에 추적하는 누적 변경 타임라인
@@ -73,6 +74,8 @@ specs/
               └── {증권사명}_{발간일}[_vN].md         # 증권사별 스냅샷 (내용 변경 시마다 비덮어쓰기 누적)
 rules/
   └── {ticker}.json                                  # Stage 2 실행 JSON 캐시 (final.md에서 언제든 결정론적 컴파일)
+data/
+  └── observations/                                  # Tier 2 수집 에이전트 및 수동 보완 관측 결과 캐시 ({ticker}.jsonl)
 alerts/
   └── history.json                                   # RULE_CHANGE + DATA_TRIGGER 통합 알림 이력 (중복 차단)
 reports/
@@ -81,6 +84,7 @@ reports/
       └── {YYYY-MM-DD}.html                          # 정적 웹 페이지 브리핑 (브라우저/UI 열람)
 logs/
   ├── db_gaps.jsonl                                  # DB 미보유·노후화·미추출 개선 백로그
+  ├── collector_runs.jsonl                           # Tier 2 수집 에이전트 실행 이력 (Tier 1 승격 판단 근거)
   └── runs.jsonl                                     # 전체 종목 일괄 실행 CLI(run_daily) 요약 이력
 ```
 *(종목 폴더명은 직관성을 위해 `specs/{종목명}/`을 기본으로 하며, `specs/tickers.json`으로 6자리 종목코드와 결정론적으로 매핑한다. 모든 변경 이력은 종목 폴더 내부 `history/` 한 곳에서 `CHANGELOG.md` + 비덮어쓰기 마크다운 스냅샷(`_v2`, `_v3`...)으로 영구 누적한다.)*
@@ -374,6 +378,61 @@ updated_at: 2026-12-11
    - DB 미보유/노후화/수치 미추출이 발생할 때마다 원인(`gap_type`), `db_as_of`, `staleness_days`, 외부 보충 성공 여부를 자동 누적 기록하여 추후 DB 수집기 개선 근거로 활용.
 4. **침묵 실패 금지 (`NEEDS_CHECK`)**:
    - 미지원 `query_key`나 데이터 조회 실패를 가짜 정상값으로 처리하지 않고 `AlertPayload(alert_state="NEEDS_CHECK")`로 명시 노출.
+
+### 5.1. `NO_SOURCE` 해소 프로세스: 2-Tier 수집 + 관측 캐시 + 승격 모델
+
+카탈로그(`engine/catalog.py`)에 없는 `NO_SOURCE` 지표는 종목마다 일회성 크롤러·전용 테이블을 양산하지 않고, **다목적 정형 MCP(Tier 1) + 특수 케이스용 수집 에이전트(Tier 2) + 사용 빈도 기반 승격** 구조로 대응한다.
+
+```text
+[Stage 1A/1B] NO_SOURCE 발생 (specs/{종목명}/final.md)
+   │
+   ▼
+[유저 ↔ 모델 리서치] 원천 소스 탐색·검증 및 수집 방법 정의
+   ├─ 다목적 정형 소스 (Tier 1) ──▶ 전용 MCP 서버 / 어댑터 추가 (공공 OpenAPI, Yahoo/원자재 등)
+   └─ 종목 특화·비정형 (Tier 2) ──▶ specs/{종목명}/sources.md에 수집 지침 기록 (코드 추가 0)
+   │
+   ▼
+[승격] final.md (manual_lock=true) + rules/{ticker}.json → AUTO_MONITOR 전환
+   │
+   ▼
+[Stage 3 모니터링] 관측 캐시 우선 조회 → 갱신 주기 도래 시 Tier 1 MCP 또는 Tier 2 collector_agent 실행
+   │
+   ▼
+[승격 피드백] Tier 2에서 반복 참조되는 사이트·소스는 logs/collector_runs.jsonl 집계 후 Tier 1 MCP로 코드 승격
+```
+
+#### (1) 2-Tier 수집 계층 분리
+| 계층 | 담당 | 대상 데이터 성격 | 특징 및 유지보수 원칙 |
+|---|---|---|---|
+| **Tier 1 (다목적 정형 MCP)** | `market_mcp` (DB + Yahoo + FRED CSV), `dart_mcp`, `news_mcp`, **`public_data_mcp`** (`mcp_servers/public_data_mcp.py`) | 하나의 소스로 여러 종목·지표를 폭넓게 커버하는 정형 API·시세·공공통계 (FRED `PPOILUSDM` CPO, 전력거래소 KPX EPSIS/공공데이터 SMP, 추후 산업부 유통동향·관광통계 등) | 결정론적 코드, 고속·저비용, 스키마 안정 |
+| **Tier 2 (수집 에이전트)** | **`collector_agent`** (`engine/collector_agent.py`, `mcp_servers/collector_mcp.py`, `roles/collector_agent.md`, `skills/collect_custom_metric.md`) | 종목 특화 운영 KPI, 비정형 IR PDF, 보도자료, 특수 웹페이지, `research/{종목}/` 최신 증권사 리포트 내 확정치(`actual`) | 종목별 크롤러 코드 0 (Dead Code 방지). `specs/{종목명}/sources.md`(`engine/collection_guides.py`)의 수집 지침을 참조해 추출 |
+
+- **환각 차단 가드레일 (`collector_agent`)**: 수집 에이전트는 반드시 `{found: bool, value, unit, period, as_of, source_ref, evidence_quote}` 정형 스키마로 반환한다. `found=false`이거나 `evidence_quote`가 누락되면 값을 임의로 채우지 않고 `NEEDS_CHECK`로 강등한다.
+- **확정치/추정치 구분**: 증권사 리포트 등에서 추출할 때는 `value_type`(`actual` | `guidance` | `estimate` | `proxy`)을 명시해 추정치를 확정 실적으로 오인하지 않도록 분리한다.
+
+#### (2) 저장소 설계: 단일 관측 캐시 (`Observation Store`)
+종목별·지표별 단편 데이터를 개별 DB 테이블로 모델링하지 않고, **모니터링 판정에 필요한 관측 결과(Observation)만 단일 범용 포맷**(`data/observations/{ticker}.jsonl` 또는 단일 SQLite `metric_observations`)으로 통합 저장한다.
+
+- **단일 공통 스키마**:
+  - `metric_key`, `ticker`, `period`, `as_of`, `value`, `unit`, `value_type`
+  - `payload_json` (정량 외 복합/비정형 결과 수용)
+  - `source_type` (`mcp_api` | `dart` | `ir_pdf` | `broker_report` | `web` | `manual`), `source_ref`, `evidence_quote`
+  - `refresh_cycle` (`daily` | `weekly` | `monthly` | `quarterly`), `next_refresh_at`
+- **Cache-First + Refresh Policy**: 데일리 모니터링(`run_daily.py`) 실행 시에는 관측 캐시를 우선 조회하며, `next_refresh_at`이 지났거나 신규 공시·리포트가 유입된 경우에만 `collector_agent`를 깨워 토큰 비용과 지연 시간을 통제한다.
+- **수동 보완 통합**: UI(`app.py` Tab 2)에서 사람이 직접 입력한 값도 `source_type="manual"`로 동일 관측 캐시에 저장되어 자동 모니터링 파이프라인에 즉시 합류한다.
+
+#### (3) Tier 2 → Tier 1 승격(Promotion) 및 폐기 정책
+- `collector_agent` 실행 시 `(source_domain, metric_key, ticker, success)`를 `logs/collector_runs.jsonl`에 누적한다.
+- 특정 도메인·데이터 소스가 복수 종목에서 반복 사용되거나 호출 빈도가 높아지면, 검증된 수집 로직을 **Tier 1 정식 MCP 툴/어댑터로 승격**하고 해당 룰의 `provider`를 전환한다.
+- 반대로 관심에서 벗어난 종목의 Tier 2 지표는 룰·지침서만 제거/비활성화하면 되므로 미사용 크롤러 코드가 남지 않는다.
+
+#### (4) 1차 적용 및 검증 완료 (포스코인터내셔널 · 신세계 `NO_SOURCE` 8건 → 0건)
+- **Tier 1 (다목적 MCP 확장)**:
+  - 포스코인터내셔널: `계통한계가격(SMP)` → `public_data_mcp:kpx_smp_land` (공공데이터 OpenAPI / KPX EPSIS 무인증 폴백), `국제 CPO 팜유 가격` → `market_mcp:cpo_palm_oil_price` (IMF/FRED `PPOILUSDM` 무인증 CSV)
+  - *추후 Tier 1 확장 후보*: 산업통상자원부 '주요 유통업체 매출 동향' (`motie_dept_store_sales_yoy`, 유통 섹터 월간 업황 프록시)
+- **Tier 2 (`collector_agent` + `specs/{종목명}/sources.md`)**:
+  - 포스코인터내셔널: `인니팜 CPO 생산능력` · `PT.ARC 정제공장 가동률` (`collector_agent` 추출 완료), `호주 세넥스 증산·판매량` (`news_mcp` EVENT 연결 + `sources.md` 정량 지침 병행)
+  - 신세계: `백화점 외국인 매출 비중` · `백화점 기존점 성장률(SSSG)` · `백화점 외국인 매출액 YoY` (`collector_agent` 추출 완료)
 
 ---
 

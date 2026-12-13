@@ -15,6 +15,7 @@ from mcp_servers.db_readonly import (
     query_stock_series_from_db,
 )
 from mcp_servers.external_fetcher import (
+    fetch_fred_series,
     fetch_yahoo_kr_stock,
     fetch_yahoo_kr_stock_series,
     fetch_yahoo_macro,
@@ -233,6 +234,51 @@ def query_market_metric(
                         "external_source": f"yahoo_finance:{spec.yahoo_symbol}",
                         "external_success": False,
                         "improvement_note": f"DB {gap_type} ({reason_detail}) 및 외부 조회 실패: {exc}",
+                    },
+                }
+
+        if enable_external_fallback and spec.fred_series_id:
+            try:
+                ext = fetch_fred_series(
+                    spec.fred_series_id,
+                    as_of_date=as_of_date,
+                    unit=spec.unit,
+                )
+                return {
+                    "query_key": query_key,
+                    "value": ext["value"],
+                    "unit": spec.unit or ext["unit"],
+                    "lag_months": lag_months,
+                    "reference_period": ext.get("reference_period"),
+                    "as_of": ext["as_of"],
+                    "is_stale": False,
+                    "data_origin": "external_fallback",
+                    "source_label": f"market_mcp:{query_key} (external:{ext['external_source']})",
+                    "db_gap": {
+                        "gap_type": gap_type,
+                        "db_as_of": db_as_of,
+                        "staleness_days": staleness,
+                        "external_source": ext["external_source"],
+                        "external_success": True,
+                        "improvement_note": f"DB {gap_type} ({reason_detail}) -> {ext['external_source']} 직접 보충",
+                    },
+                }
+            except Exception as exc:
+                logger.warning("External FRED fallback failed for %s (%s): %s", query_key, spec.fred_series_id, exc)
+                return {
+                    "query_key": query_key,
+                    "value": None,
+                    "unit": spec.unit,
+                    "status": "DATA_MISSING",
+                    "data_origin": "none",
+                    "source_label": f"market_mcp:{query_key} (fallback_failed)",
+                    "db_gap": {
+                        "gap_type": gap_type,
+                        "db_as_of": db_as_of,
+                        "staleness_days": staleness,
+                        "external_source": f"fred:{spec.fred_series_id}",
+                        "external_success": False,
+                        "improvement_note": f"DB {gap_type} ({reason_detail}) 및 외부 FRED 조회 실패: {exc}",
                     },
                 }
 

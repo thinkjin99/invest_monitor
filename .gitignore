@@ -11,6 +11,7 @@ alerts/
 logs/
 reports/
 research/
+data/
 .env
 .DS_Store
 .replay/

@@ -3,7 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-ProviderName = Literal["market_mcp", "dart_mcp", "news_mcp"]
+ProviderName = Literal[
+    "market_mcp",
+    "dart_mcp",
+    "news_mcp",
+    "public_data_mcp",
+    "collector_agent",
+]
 
 
 @dataclass(frozen=True)
@@ -17,6 +23,7 @@ class SourceSpec:
     db_indicator_name: str | None = None
     db_table: str | None = None
     yahoo_symbol: str | None = None
+    fred_series_id: str | None = None
     max_staleness_days: int = 7
     supports_lag_months: bool = False
     demo_only: bool = False
@@ -86,6 +93,25 @@ SOURCE_CATALOG: tuple[SourceSpec, ...] = (
         db_indicator_name="DRAM",
         db_table="macro_indicator_values",
         yahoo_symbol=None,
+        max_staleness_days=14,
+    ),
+    SourceSpec(
+        provider="market_mcp",
+        query_key="cpo_palm_oil_price",
+        description="국제 팜유(CPO) 월평균 가격 (IMF/FRED PPOILUSDM)",
+        unit="USD/ton",
+        db_indicator_name=None,
+        db_table=None,
+        yahoo_symbol=None,
+        fred_series_id="PPOILUSDM",
+        max_staleness_days=75,
+    ),
+    # --- public_data_mcp: 한국 공공 OpenAPI / 통계 ---
+    SourceSpec(
+        provider="public_data_mcp",
+        query_key="kpx_smp_land",
+        description="한국전력거래소(KPX) 육지 계통한계가격(SMP) 평균 (공공데이터 OpenAPI / EPSIS)",
+        unit="원/kWh",
         max_staleness_days=14,
     ),
     SourceSpec(
@@ -252,6 +278,16 @@ def lookup_source_spec(provider: str, query_key: str) -> SourceSpec | None:
 
     if provider == "news_mcp" and query_key.endswith("_news"):
         return _BY_PROVIDER_KEY[("news_mcp", "policy_news_search")]
+
+    if provider == "collector_agent" and query_key.strip().lower() != "none":
+        return SourceSpec(
+            provider="collector_agent",
+            query_key=query_key,
+            description=f"종목별 수집 지침서(sources.md) 기반 Tier 2 커스텀 지표 ({query_key})",
+            unit="",
+            max_staleness_days=120,
+            is_prefix_pattern=True,
+        )
 
     return None
 

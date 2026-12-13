@@ -389,3 +389,148 @@ def fetch_opendart_disclosures(
         "filings": payload.get("list", []),
         "external_source": "opendart_api",
     }
+
+
+def fetch_fred_series(
+    series_id: str,
+    *,
+    as_of_date: str | date | None = None,
+    unit: str = "",
+    http_get: HttpGetFn | None = None,
+) -> dict[str, Any]:
+    """FRED 공개 CSV 엔드포인트에서 거시/원자재 시계열 최신값을 조회한다 (API 키 불필요)."""
+    import csv
+    import io
+
+    getter = http_get or _default_http_get
+    ref_date = _parse_ref_date(as_of_date)
+    safe_id = urllib.parse.quote(series_id.strip(), safe="")
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={safe_id}"
+
+    raw_text = getter(url).decode("utf-8", errors="replace")
+    reader = csv.reader(io.StringIO(raw_text))
+    header = next(reader, None)
+    if not header or len(header) < 2:
+        raise ValueError(f"FRED returned invalid CSV for {series_id}")
+
+    points: list[tuple[date, float]] = []
+    for row in reader:
+        if len(row) < 2:
+            continue
+        raw_dt, raw_val = row[0].strip(), row[1].strip()
+        if not raw_dt or not raw_val or raw_val == ".":
+            continue
+        try:
+            obs_dt = date.fromisoformat(raw_dt[:10])
+            val = float(raw_val)
+        except ValueError:
+            continue
+        if obs_dt <= ref_date:
+            points.append((obs_dt, val))
+
+    if not points:
+        raise ValueError(f"FRED returned no valid observations for {series_id} up to {ref_date.isoformat()}")
+
+    latest_dt, latest_val = points[-1]
+    return {
+        "value": round(latest_val, 4),
+        "unit": unit,
+        "as_of": latest_dt.isoformat(),
+        "reference_period": latest_dt.strftime("%Y-%m"),
+        "sample_count": len(points),
+        "external_source": f"fred:{series_id}",
+    }
+
+
+def fetch_kpx_smp_land(
+    *,
+    as_of_date: str | date | None = None,
+    api_key: str | None = None,
+    http_get: HttpGetFn | None = None,
+) -> dict[str, Any]:
+    """한국전력거래소(KPX) 육지 계통한계가격(SMP) 평균을 조회한다.
+
+    1순위: 공공데이터포털 OpenAPI (DATA_GO_KR_API_KEY 설정 시)
+    2순위: 전력통계정보시스템(EPSIS) 공개 시간별 SMP 차트 페이지 평균 (API 키 불필요)
+    """
+    import re
+
+    getter = http_get or _default_http_get
+    ref_date = _parse_ref_date(as_of_date)
+    resolved_key = (api_key if api_key is not None else os.getenv("DATA_GO_KR_API_KEY", "")).strip()
+
+    if resolved_key:
+        params = {
+            "serviceKey": resolved_key,
+            "pageNo": "1",
+            "numOfRows": "24",
+            "dataType": "JSON",
+            "date": ref_date.strftime("%Y%m%d"),
+        }
+        url = (
+            "https://apis.data.go.kr/B552115/SmpWithForecastDemand/getSmpWithForecastDemand"
+            f"?{urllib.parse.urlencode(params)}"
+        )
+        try:
+            payload = json.loads(getter(url).decode("utf-8"))
+            items = (
+                payload.get("response", {})
+                .get("body", {})
+                .get("items", {})
+                .get("item", [])
+            )
+            if isinstance(items, dict):
+                items = [items]
+            land_vals: list[float] = []
+            for item in items:
+                area = str(item.get("areaName", "")).strip()
+                if area and "육지" not in area:
+                    continue
+                raw_smp = item.get("smp")
+                if raw_smp is not None:
+                    try:
+                        land_vals.append(float(raw_smp))
+                    except (TypeError, ValueError):
+                        pass
+            if land_vals:
+                avg_val = round(sum(land_vals) / len(land_vals), 2)
+                return {
+                    "value": avg_val,
+                    "unit": "원/kWh",
+                    "as_of": ref_date.isoformat(),
+                    "reference_period": ref_date.isoformat(),
+                    "sample_count": len(land_vals),
+                    "external_source": "data_go_kr:kpx_smp_land",
+                }
+        except Exception as exc:
+            logger.warning("DATA_GO_KR KPX SMP API failed, falling back to EPSIS: %s", exc)
+
+    # Fallback: KPX EPSIS 공개 페이지의 chartData.push({"Date":"...","Value":"120.9",...}) 파싱
+    epsis_url = "https://epsis.kpx.or.kr/epsisnew/selectEkmaSmpShdChart.do?menuId=040202"
+    html = getter(epsis_url).decode("utf-8", errors="replace")
+    matches = re.findall(
+        r'chartData\.push\(\s*\{\s*"Date"\s*:\s*"([^"]+)"\s*,\s*"Value"\s*:\s*"([0-9.]+)"',
+        html,
+    )
+    if not matches:
+        raise ValueError("KPX EPSIS 페이지에서 육지 SMP 데이터를 파싱할 수 없습니다.")
+
+    vals: list[float] = []
+    for _, raw_val in matches:
+        try:
+            vals.append(float(raw_val))
+        except ValueError:
+            continue
+    if not vals:
+        raise ValueError("KPX EPSIS 페이지에서 유효한 숫자 SMP 값을 찾지 못했습니다.")
+
+    avg_val = round(sum(vals) / len(vals), 2)
+    return {
+        "value": avg_val,
+        "unit": "원/kWh",
+        "as_of": ref_date.isoformat(),
+        "reference_period": ref_date.strftime("%Y-%m"),
+        "sample_count": len(vals),
+        "latest_hourly_label": matches[-1][0],
+        "external_source": "kpx_epsis:smp_land",
+    }

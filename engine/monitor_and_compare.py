@@ -37,9 +37,11 @@ from engine.storage import (
     load_rules,
     send_alert,
 )
+from mcp_servers.collector_mcp import mcp as collector_mcp
 from mcp_servers.dart_mcp import mcp as dart_mcp
 from mcp_servers.market_mcp import mcp as market_mcp
 from mcp_servers.news_mcp import mcp as news_mcp
+from mcp_servers.public_data_mcp import mcp as public_data_mcp
 
 logger = logging.getLogger("hr_ax_monitor.monitor")
 
@@ -230,6 +232,7 @@ async def _call_mcp_tool_async(
     as_of_date: str | None = None,
     enable_external_fallback: bool = True,
     company_name: str | None = None,
+    ticker: str | None = None,
 ) -> dict[str, Any]:
     if provider == "market_mcp":
         tool_name = str(condition.get("_tool_name", "query_market_metric"))
@@ -298,6 +301,29 @@ async def _call_mcp_tool_async(
                     "enable_external_fallback": enable_external_fallback,
                 },
             )
+    elif provider == "public_data_mcp":
+        async with Client(public_data_mcp) as client:
+            result = await client.call_tool(
+                "query_public_metric",
+                {
+                    "query_key": query_key,
+                    "as_of_date": as_of_date,
+                    "enable_external_fallback": enable_external_fallback,
+                },
+            )
+    elif provider == "collector_agent":
+        async with Client(collector_mcp) as client:
+            result = await client.call_tool(
+                "query_custom_metric",
+                {
+                    "ticker": str(ticker or condition.get("ticker") or ""),
+                    "query_key": query_key,
+                    "as_of_date": as_of_date,
+                    "company_name": company_name,
+                    "allow_live_collect": bool(condition.get("allow_live_collect", False)),
+                    "enable_external_fallback": enable_external_fallback,
+                },
+            )
     else:
         raise ValueError(f"Unsupported MCP provider: {provider}")
 
@@ -321,6 +347,7 @@ def fetch_mcp_observation(
     as_of_date: str | None = None,
     enable_external_fallback: bool = True,
     company_name: str | None = None,
+    ticker: str | None = None,
 ) -> dict[str, Any]:
     """FastMCP 서버 도구를 동기 컨텍스트에서 안전하게 호출한다."""
     return asyncio.run(
@@ -333,6 +360,7 @@ def fetch_mcp_observation(
             as_of_date=as_of_date,
             enable_external_fallback=enable_external_fallback,
             company_name=company_name,
+            ticker=ticker,
         )
     )
 
@@ -1221,6 +1249,7 @@ def monitor_and_compare(
                 as_of_date=today.isoformat(),
                 enable_external_fallback=enable_external_fallback,
                 company_name=company_name or None,
+                ticker=rule.ticker,
             )
             gap_dict = observation.get("db_gap")
             if isinstance(gap_dict, dict):
