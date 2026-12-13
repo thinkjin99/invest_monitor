@@ -1,0 +1,106 @@
+[
+  {
+    "hypothesis_id": "oci_section_232_onshoring_exemption",
+    "ticker": "010060",
+    "segment": "미국 통상 정책",
+    "type": "news",
+    "name": "미국 Section 232 온쇼어링 관세 면제 및 CBP 집행 지침",
+    "asset_name": "미국 Section 232·CBP·MIP 정책 뉴스",
+    "monitoring_context": "조항6(c) 온쇼어링 승인 시 차액 관세 면제로 $21 가격 인상 유인이 약화될 수 있어 12/4 시행 지침 및 승인 여부 추적 필요",
+    "monitoring_method": "news_mcp의 us_section_232_policy에서 Section 232, 온쇼어링, CBP, MIP 키워드가 포함된 최신 뉴스가 감지되면 경고",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "Section 232",
+        "온쇼어링",
+        "CBP",
+        "MIP"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "us_section_232_policy"
+    },
+    "deadline": "2026-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "조항6(c)의 승인·물량·공사기간·진척 요건을 충족한 수입은 232 관세 면제 가능... 12/4 시행 지침 및 첫 통관 확인 (2026-09-15-OCI홀딩스-MIP와-LTA-실현가격.md)"
+  },
+  {
+    "hypothesis_id": "oci_us_polysilicon_asp_21",
+    "ticker": "010060",
+    "segment": "말레이시아 폴리실리콘(OCIM)",
+    "type": "asset",
+    "name": "미국향 직접수출 폴리실리콘 ASP $21/kg 정착",
+    "asset_name": "OCI 미국향 폴리실리콘 실현 ASP",
+    "monitoring_context": "면제 없는 신규 미국향 폴리 직접거래에서는 차액 관세 유인으로 $21/kg 이상 정착이 핵심 가정이나, 회사별 실현 ASP 자동 수집원 부재",
+    "monitoring_method": "분기 실적/IR에서 미국향 직접수출 폴리실리콘 실현 ASP가 21.0 USD/kg 이상인지 수동 확인 (자동 수집원 없음)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "GOOD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": ">=",
+      "target_value": 21.0,
+      "unit": "USD/kg"
+    },
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-03-31",
+    "status": "NO_SOURCE",
+    "evidence_quote": "면제 없는 신규 미국향 폴리 직접거래에서는 $21로 가격을 높일 경제적 유인이 강하다. (2026-09-15-OCI홀딩스-MIP와-LTA-실현가격.md)"
+  },
+  {
+    "hypothesis_id": "oci_new_lta_below_21_share",
+    "ticker": "010060",
+    "segment": "장기공급계약(LTA)",
+    "type": "disclosure",
+    "name": "신규 미국 LTA 가격조정식 및 $21 미만 물량 비중 확인",
+    "asset_name": "OCI홀딩스 LTA 공시 및 주석",
+    "monitoring_context": "반기보고서 주석21에서 단가·상하한·가격조정식·관세 부담자가 비공개이며 $21 미만 물량 비중 기준치가 미확정이라 보완 필요",
+    "monitoring_method": "dart_mcp의 010060_lta_disclosure에서 LTA·가격조정식·주석21 관련 공시를 추적하되 허용 비중 임계치 보완 필요",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "LTA",
+        "가격조정식",
+        "주석21"
+      ]
+    },
+    "source": {
+      "provider": "dart_mcp",
+      "query_key": "010060_lta_disclosure"
+    },
+    "deadline": "2027-03-31",
+    "status": "NEEDS_THRESHOLD",
+    "evidence_quote": "반기보고서 주석21 단가·상하한·가격조정식·관세 부담자는 비공개... 신규 LTA 가격 공식 및 $21 미만 물량 비중은 Needs verification (2026-09-15-OCI홀딩스-MIP와-LTA-실현가격.md)"
+  },
+  {
+    "hypothesis_id": "oci_wafer_integrated_margin_check",
+    "ticker": "010060",
+    "segment": "웨이퍼/태양광 밸류체인",
+    "type": "fundamental",
+    "name": "베트남 가공 웨이퍼 수입 경로 및 연결 통합마진 검증",
+    "asset_name": "OCI 웨이퍼 가공마진 및 제품별 판매 비중",
+    "monitoring_context": "미국 수입품이 웨이퍼이면 해당 MIP $100/kg 기준과 실제 가공마진으로 연결 통합이익을 평가해야 하나 목표 마진 수치 미기재로 보완 필요",
+    "monitoring_method": "실적/IR에서 폴리 직접수입·웨이퍼 공급·제3국 판매 비중 및 연결 통합마진 확인 (목표 마진 기준 보완 필요)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {},
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-03-31",
+    "status": "NEEDS_THRESHOLD",
+    "evidence_quote": "미국 수입품이 웨이퍼이면 해당 MIP $100/kg 및 파생품 관세와 실제 가공마진으로 평가한다. (2026-09-15-OCI홀딩스-MIP와-LTA-실현가격.md)"
+  }
+]

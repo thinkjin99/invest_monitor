@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.eval_rules/
+.eval_stage2_md_to_json/
+.eval_stage1_2_llm_e2e/
+specs/
+rules/
+alerts/
+logs/
+reports/
+research/
+.env
+.DS_Store
+.replay/

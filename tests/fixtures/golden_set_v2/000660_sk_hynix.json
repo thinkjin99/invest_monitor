@@ -1,0 +1,463 @@
+[
+  {
+    "hypothesis_id": "skhynix_dram_spot_index_trend",
+    "ticker": "000660",
+    "segment": "DRAM",
+    "type": "asset",
+    "name": "DRAM 현물 지수 상승 추세 유지 및 하방 지지",
+    "asset_name": "DRAM 현물 지수 (DRAM Spot Index)",
+    "monitoring_context": "범용 DRAM 가격 상승 및 메모리 슈퍼 사이클 장기화 기조 및 채널 재고 소진 후 현물가 하방 지지 여부를 판단하기 위한 선행 시장 지표.",
+    "monitoring_method": "market_mcp의 dram_spot_index를 시계열 조회하여 지수 하락 전환 및 추세 이탈 여부를 관측함.",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "DRAM 현물 지수",
+        "dram_spot_index",
+        "현물가 하락",
+        "피크아웃",
+        "하방 지지"
+      ]
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "dram_spot_index"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "DRAM 현물 가격 및 시황 하락 피크아웃 감시",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "BNK투자증권(2026-11-20)",
+      "교보증권(2026-10-29)",
+      "메리츠증권(2026-10-28)",
+      "삼성증권(2026-12-10)",
+      "유안타증권(2026-10-28)"
+    ],
+    "consensus_count": 5,
+    "active_broker_count": 19,
+    "broker_values": [],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "skhynix_hbm4_mass_production_and_leadership",
+    "ticker": "000660",
+    "segment": "HBM",
+    "type": "news",
+    "name": "HBM4/HBM4E 양산 수율 안정화, 엔비디아 공급 및 시장 점유율 독점 지위 유지",
+    "asset_name": "SK하이닉스 HBM4/HBM4E 양산 수율 및 엔비디아 점유율",
+    "monitoring_context": "HBM4 양산 확대, 수율 안정화 및 엔비디아향 공급 우위가 동사 고마감 이익 지속성 및 프리미엄 밸류에이션의 핵심 드라이버임.",
+    "monitoring_method": "news_mcp의 policy_news_search 및 관련 채널을 통해 HBM4 양산 지연, 수율 저하, 퀄 탈락, 공급 차질 관련 뉴스를 모니터링.",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "HBM4",
+        "HBM4E",
+        "엔비디아",
+        "양산 수율",
+        "크로스오버",
+        "점유율",
+        "수율 저하",
+        "공급 차질"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "policy_news_search"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "HBM4 양산 진입 및 주요 고객사(Nvidia) 공급 지위 유지",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DS투자증권(2026-10-28)",
+      "LS증권(2026-11-16)",
+      "NH투자증권(2026-10-29)",
+      "SK증권(2026-10-29)",
+      "iM증권(2026-11-04)",
+      "교보증권(2026-10-29)",
+      "메리츠증권(2026-10-28)",
+      "미래에셋증권(2026-10-29)",
+      "삼성증권(2026-12-10)",
+      "신한투자증권(2026-10-29)",
+      "유안타증권(2026-10-28)",
+      "유진투자증권(2026-10-28)",
+      "키움증권(2026-07-30)",
+      "하나증권(2026-10-29)"
+    ],
+    "consensus_count": 14,
+    "active_broker_count": 19,
+    "broker_values": [
+      50.0
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "skhynix_treasury_stock_cancellation_shareholder_return",
+    "ticker": "000660",
+    "segment": "주주환원",
+    "type": "disclosure",
+    "name": "대규모 자사주 매입·소각 및 FCF 50% 이상 주주환원 정책 실행 공시",
+    "asset_name": "SK하이닉스 자사주 매입·소각 공시 및 주주환원율",
+    "monitoring_context": "2026년 100조원 규모 주주환원(자사주 매입 및 소각, 현금 배당) 정책과 FCF 50% 이상 환원 이행 여부가 주가 저평가 해소와 밸류에이션 리레이팅의 핵심임.",
+    "monitoring_method": "dart_mcp의 000660_treasury_cancellation 공시 모니터링을 통해 자사주 매입, 소각 및 주주환원 계획 철회·축소 여부를 감시함.",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "자기주식",
+        "소각",
+        "자사주 매입",
+        "FCF 50%",
+        "주주환원",
+        "특별배당",
+        "주주환원 철회",
+        "배당 축소"
+      ]
+    },
+    "source": {
+      "provider": "dart_mcp",
+      "query_key": "000660_treasury_cancellation"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "대규모 자사주 매입·소각 및 FCF 50% 이상 주주환원 정책 실행 공시",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DS투자증권(2026-10-28)",
+      "IBK투자증권(2026-10-29)",
+      "LS증권(2026-11-16)",
+      "NH투자증권(2026-10-29)",
+      "SK증권(2026-10-29)",
+      "iM증권(2026-11-04)",
+      "교보증권(2026-10-29)",
+      "다올투자증권(2026-10-29)",
+      "대신증권(2026-10-29)",
+      "메리츠증권(2026-10-28)",
+      "미래에셋증권(2026-10-29)",
+      "삼성증권(2026-12-10)",
+      "신한투자증권(2026-10-29)",
+      "유안타증권(2026-10-28)",
+      "유진투자증권(2026-10-28)",
+      "하나증권(2026-10-29)",
+      "한화투자증권(2026-10-29)"
+    ],
+    "consensus_count": 17,
+    "active_broker_count": 19,
+    "broker_values": [],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "skhynix_lta_agreements_stability",
+    "ticker": "000660",
+    "segment": "DRAM/HBM",
+    "type": "news",
+    "name": "빅테크향 구속력 있는 장기공급계약(LTA) 확대 및 Capa 50% 이상 장기 확보 유지",
+    "asset_name": "SK하이닉스 LTA (장기공급계약) 조건 및 비중",
+    "monitoring_context": "주요 고객사와 5년 LTA 체결을 통해 2027~2028년 전체 Capa의 50% 이상을 확보하고 다운사이클 방어 및 중장기 실적 가시성을 유지하는지 점검.",
+    "monitoring_method": "news_mcp의 000660_lta_terms 조회를 통해 LTA 계약 파기, 비중 축소, 단가 인하, 재협상 관련 부정적 이벤트 검색.",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "LTA",
+        "장기공급계약",
+        "예치금",
+        "Capa 50%",
+        "재협상",
+        "단가 인하",
+        "계약 해지",
+        "파기"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "000660_lta_terms"
+    },
+    "deadline": "2027-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "빅테크향 구속력 있는 장기공급계약(LTA) 확대 및 Capa 50% 이상 장기 확보 유지",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DS투자증권(2026-10-28)",
+      "LS증권(2026-11-16)",
+      "NH투자증권(2026-10-29)",
+      "SK증권(2026-10-29)",
+      "교보증권(2026-10-29)",
+      "메리츠증권(2026-10-28)",
+      "미래에셋증권(2026-10-29)",
+      "신한투자증권(2026-10-29)",
+      "유안타증권(2026-10-28)",
+      "유진투자증권(2026-10-28)",
+      "하나증권(2026-10-29)",
+      "한화투자증권(2026-10-29)"
+    ],
+    "consensus_count": 12,
+    "active_broker_count": 19,
+    "broker_values": [
+      50.0
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "skhynix_3q26_dram_asp_growth",
+    "ticker": "000660",
+    "segment": "DRAM",
+    "type": "fundamental",
+    "name": "DRAM Blended ASP 상승세 유지 (분기 QoQ 및 연간 상승률)",
+    "asset_name": "SK하이닉스 DRAM Blended ASP 상승률 및 단가",
+    "monitoring_context": "1c 전환 및 HBM 믹스 호조로 DRAM Blended ASP 상승세가 유지되어야 전사 수익성(OPM) 고공행진이 담보됨.",
+    "monitoring_method": "회사 실적 발표 및 IR 자료에서 DRAM ASP QoQ 성장률이 목표치 미만으로 하회하는지 점검. (활성 증권사 중앙값 기준: < 12.5 %)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 12.5,
+      "unit": "%"
+    },
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-01-31",
+    "status": "NO_SOURCE",
+    "evidence_quote": "DRAM Blended ASP 상승세 유지 (분기 QoQ 및 연간 상승률)",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "IBK투자증권(2026-10-29)",
+      "NH투자증권(2026-10-29)",
+      "교보증권(2026-10-29)",
+      "다올투자증권(2026-10-29)",
+      "대신증권(2026-10-29)",
+      "메리츠증권(2026-10-28)",
+      "미래에셋증권(2026-10-29)",
+      "신한투자증권(2026-10-29)",
+      "유안타증권(2026-10-28)",
+      "키움증권(2026-10-29)",
+      "하나증권(2026-10-29)"
+    ],
+    "consensus_count": 11,
+    "active_broker_count": 19,
+    "broker_values": [
+      9.0,
+      10.0,
+      10.0,
+      10.0,
+      15.0,
+      17.0,
+      33.0,
+      182.3
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "skhynix_usd_krw_exchange_rate_floor",
+    "ticker": "000660",
+    "segment": "FX/매크로",
+    "type": "asset",
+    "name": "원/달러 환율 가정 하한선 방어 (USD/KRW)",
+    "asset_name": "USD/KRW 환율",
+    "monitoring_context": "원화 강세(환율 하락) 시 SK하이닉스의 달러 기준 매출 및 원화 환산 영업이익 감소 부담이 가중됨.",
+    "monitoring_method": "market_mcp의 fx_usd_krw에서 USD/KRW 환율을 조회하여 각 증권사별 가정치 미만으로 하락 시 경고 발생. (활성 증권사 중앙값 기준: < 1330.0 KRW)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 1330.0,
+      "unit": "KRW"
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "fx_usd_krw"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "원/달러 환율 가정 하한선 방어 (USD/KRW)",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "BNK투자증권(2026-11-20)",
+      "DS투자증권(2026-10-28)",
+      "IBK투자증권(2026-10-29)",
+      "SK증권(2026-10-29)",
+      "다올투자증권(2026-10-29)",
+      "대신증권(2026-10-29)",
+      "미래에셋증권(2026-10-29)",
+      "신한투자증권(2026-10-29)",
+      "유진투자증권(2026-10-28)",
+      "키움증권(2026-10-29)"
+    ],
+    "consensus_count": 10,
+    "active_broker_count": 19,
+    "broker_values": [
+      1310.0,
+      1315.0,
+      1320.0,
+      1330.0,
+      1330.0,
+      1330.0,
+      1339.0,
+      1370.0,
+      1436.0,
+      1447.0
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "skhynix_dram_bit_growth_4q26",
+    "ticker": "000660",
+    "segment": "DRAM",
+    "type": "fundamental",
+    "name": "4Q26 DRAM 출하량 성장률 (Bit Growth QoQ) 달성 여부",
+    "asset_name": "SK하이닉스 4Q26 DRAM Bit Growth (B/G)",
+    "monitoring_context": "M15X 조기 램프업 및 1c 공정 전환에 따른 4Q26 DRAM 출하량(Bit Growth) QoQ 20%대 중반 달성 여부가 물량 성장의 핵심 드라이버임.",
+    "monitoring_method": "SK하이닉스 분기 실적 공시 및 IR 자료를 통해 4Q26 DRAM B/G가 목표치 미만인지 확인. (활성 증권사 중앙값 기준: < 23.95 %)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 23.95,
+      "unit": "%"
+    },
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-01-31",
+    "status": "NO_SOURCE",
+    "evidence_quote": "4Q26 DRAM 출하량 성장률 (Bit Growth QoQ) 달성 여부",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DS투자증권(2026-10-28)",
+      "NH투자증권(2026-10-29)",
+      "SK증권(2026-10-29)",
+      "다올투자증권(2026-10-29)",
+      "대신증권(2026-10-29)",
+      "미래에셋증권(2026-10-29)",
+      "키움증권(2026-10-29)"
+    ],
+    "consensus_count": 7,
+    "active_broker_count": 19,
+    "broker_values": [
+      20.0,
+      20.0,
+      23.9,
+      24.0,
+      25.0,
+      26.0
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "skhynix_m15x_1cnm_rampup_schedule",
+    "ticker": "000660",
+    "segment": "DRAM",
+    "type": "news",
+    "name": "용인·Y1·M15X 팹 준공 및 1cnm 공정 램프업 일정 준수",
+    "asset_name": "SK하이닉스 M15X/용인/Y1 팹 준공 및 1cnm 램프업 일정",
+    "monitoring_context": "용인 클러스터, Y1, M15X 신규 팹 준공 및 1cnm 공정 클린룸 오픈 일정을 준수하여 중장기 생산 인프라와 공급 능력을 확보하는지 모니터링.",
+    "monitoring_method": "news_mcp의 policy_news_search를 통해 팹 준공 지연, 클린룸 연기, 장비 반입 차질 관련 뉴스 감시.",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "M15X",
+        "1cnm",
+        "용인 클러스터",
+        "Y1 팹",
+        "클린룸",
+        "램프업 지연",
+        "준공"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "policy_news_search"
+    },
+    "deadline": "2027-02-28",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "용인·Y1·M15X 팹 준공 및 1cnm 공정 램프업 일정 준수",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DS투자증권(2026-04-23)",
+      "IBK투자증권(2026-10-29)",
+      "교보증권(2026-10-29)",
+      "다올투자증권(2026-04-24)",
+      "유안타증권(2026-10-28)"
+    ],
+    "consensus_count": 5,
+    "active_broker_count": 19,
+    "broker_values": [],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "skhynix_nand_asp_and_essd_expansion",
+    "ticker": "000660",
+    "segment": "NAND",
+    "type": "fundamental",
+    "name": "NAND 321단 공정 전환 및 고용량 eSSD 매출 비중 확대를 통한 ASP 방어",
+    "asset_name": "SK하이닉스 NAND ASP 및 eSSD 매출 비중",
+    "monitoring_context": "NAND High-End 321L 공정 전환 및 고용량 eSSD 매출 비중 확대를 통해 NAND 수익성(OPM) 개선 및 ASP 하방 리스크 방어.",
+    "monitoring_method": "회사 실적 발표 및 공시 데이터를 통해 NAND ASP, 321L 전환 비중, eSSD 매출 비중이 목표치를 하회하는지 점검. (활성 증권사 중앙값 기준: < 39.5 %)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 39.5,
+      "unit": "%"
+    },
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-01-31",
+    "status": "NO_SOURCE",
+    "evidence_quote": "NAND 321단 공정 전환 및 고용량 eSSD 매출 비중 확대를 통한 ASP 방어",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "IBK투자증권(2026-10-29)",
+      "교보증권(2026-10-29)",
+      "대신증권(2026-10-29)",
+      "삼성증권(2026-12-10)",
+      "신한투자증권(2026-10-29)",
+      "유안타증권(2026-10-28)",
+      "한화투자증권(2026-10-20)"
+    ],
+    "consensus_count": 7,
+    "active_broker_count": 19,
+    "broker_values": [
+      0.0,
+      15.0,
+      64.0,
+      80.0
+    ],
+    "manual_lock": false
+  }
+]

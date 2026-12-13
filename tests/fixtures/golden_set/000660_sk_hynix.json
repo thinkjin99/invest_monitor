@@ -1,0 +1,108 @@
+[
+  {
+    "hypothesis_id": "skhynix_base_valuation_price",
+    "ticker": "000660",
+    "segment": "메모리 반도체(밸류에이션)",
+    "type": "asset",
+    "name": "SK하이닉스 기존 정상화 모델 기준가 159만원 도달",
+    "asset_name": "SK하이닉스 종가 (000660)",
+    "monitoring_context": "기존 정상화 모델(OP 180조원 × 78% = NI 140.4조원, PER 8배, 소각 후 706,422,365주 기준 약 159만원) 도달 여부 추적",
+    "monitoring_method": "market_mcp의 000660_close_price에서 SK하이닉스 일별 종가를 조회해 1590000 KRW 이상이면 기존 모델 기준가 도달 알림",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "GOOD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": ">=",
+      "target_value": 1590000.0,
+      "unit": "KRW"
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "000660_close_price"
+    },
+    "deadline": "2027-02-15",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "기존 모델: 정상화 OP 180조원 × 78% = NI 140.4조원; PER 8배; 예상 소각 후 706,422,365주 → 약 159만원 (2026-10-28-SK하이닉스-3Q-LTA-valuation-review.md)"
+  },
+  {
+    "hypothesis_id": "skhynix_treasury_share_cancellation",
+    "ticker": "000660",
+    "segment": "주주환원",
+    "type": "disclosure",
+    "name": "자사주 20조원 매입 중 10조원 소각 이행 확인",
+    "asset_name": "SK하이닉스 자기주식 소각 공시",
+    "monitoring_context": "임직원 보상용 제외 실제 소각 10조원 이행 여부가 예상 소각 주식 수 분모 산정의 핵심",
+    "monitoring_method": "dart_mcp의 000660_treasury_cancellation에서 자기주식 소각 공시를 조회해 소각 금액이 10.0 조원 이상이면 이행 확인",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "GOOD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": ">=",
+      "target_value": 10.0,
+      "unit": "조원"
+    },
+    "source": {
+      "provider": "dart_mcp",
+      "query_key": "000660_treasury_cancellation"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "이번 20조원 매입 중 10조원은 소각, 나머지는 임직원 보상용이며 환원 합계에서 제외한다. (2026-10-28-SK하이닉스-3Q-LTA-valuation-review.md)"
+  },
+  {
+    "hypothesis_id": "skhynix_lta_capa_coverage",
+    "ticker": "000660",
+    "segment": "HBM / 다년 LTA",
+    "type": "fundamental",
+    "name": "2027~2028년 CAPA 대비 LTA 확보 비중 50% 이상 유지",
+    "asset_name": "SK하이닉스 CAPA 대비 LTA 확보 비중",
+    "monitoring_context": "LTA 고객 14개, 확보 물량 전체 생산능력의 50% 이상 유지 여부가 이익 지속성 핵심이나 자동 조회 가능한 MCP 수집원 부재",
+    "monitoring_method": "실적발표/컨콜에서 2027~2028년 전체 생산능력 대비 LTA 확보 비중이 50.0% 이상인지 수동 확인 (자동 수집원 없음)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "GOOD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": ">=",
+      "target_value": 50.0,
+      "unit": "%"
+    },
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-03-31",
+    "status": "NO_SOURCE",
+    "evidence_quote": "LTA 고객 14개, 확보 물량은 2027~2028년 전체 생산능력의 50% 이상 (2026-10-28-SK하이닉스-3Q-LTA-valuation-review.md)"
+  },
+  {
+    "hypothesis_id": "skhynix_lta_price_floor_and_cancel_clause",
+    "ticker": "000660",
+    "segment": "HBM / 다년 LTA",
+    "type": "news",
+    "name": "LTA 계약별 가격 하단 및 취소/연기 조건 확인",
+    "asset_name": "SK하이닉스 LTA 계약 조건·재협상 뉴스",
+    "monitoring_context": "컨콜 원문 미확보 및 계약별 하단 가격·취소조항 비공개로 하방 완충 수치 기준이 미확정이라 보완 필요",
+    "monitoring_method": "news_mcp의 000660_lta_terms에서 LTA 재협상·계약 취소·가격 하단 관련 뉴스를 추적하되 원문 컨콜 확보 후 임계치 보완 필요",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "LTA 재협상",
+        "계약 취소",
+        "가격 하단"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "000660_lta_terms"
+    },
+    "deadline": "2027-02-15",
+    "status": "NEEDS_THRESHOLD",
+    "evidence_quote": "계약별 하단 가격·취소조항은 미공개, LTA의 하방 완충 정도를 수치로 확정할 근거는 없다 (2026-10-28-SK하이닉스-3Q-LTA-valuation-review.md)"
+  }
+]

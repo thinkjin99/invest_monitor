@@ -1,0 +1,149 @@
+[
+  {
+    "hypothesis_id": "shinsegae_department_existing_store_growth_slowdown",
+    "ticker": "004170",
+    "segment": "백화점",
+    "type": "fundamental",
+    "name": "백화점 기존점 및 총매출 성장률 둔화",
+    "asset_name": "신세계 백화점 기존점/총매출 성장률",
+    "monitoring_context": "백화점 사업부는 전사 이익 비중이 높아 기존점 성장률 및 매출 둔화세가 4분기 이후 실적에 큰 부담으로 작용하므로 매출 성장 추이를 지속 모니터링해야 합니다.",
+    "monitoring_method": "백화점 부문의 월별 및 분기별 기존점 성장률 또는 총매출액 YoY 성장률 추이를 점검합니다. (활성 증권사 중앙값 기준: < 3.0 %)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 3.0,
+      "unit": "%"
+    },
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-03-31",
+    "status": "NO_SOURCE",
+    "evidence_quote": "백화점 기존점 성장률이 둔화되고 있으며 부의 효과 둔화 및 방한 외국인 모멘텀 약화가 우려되므로 백화점 기존점의 성장 추세를 지속 모니터링해야 합니다.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DB증권(2026-11-11)",
+      "IBK투자증권(2026-11-11)",
+      "LS증권(2026-10-27)",
+      "NH투자증권(2026-11-11)",
+      "교보증권(2026-11-11)",
+      "대신증권(2026-11-16)",
+      "삼성증권(2026-11-10)",
+      "신한투자증권(2026-11-11)",
+      "유안타증권(2026-11-16)",
+      "유진투자증권(2026-11-12)",
+      "키움증권(2026-12-08)",
+      "하나증권(2026-11-11)",
+      "한화투자증권(2026-10-06)",
+      "흥국증권(2026-10-14)"
+    ],
+    "consensus_count": 14,
+    "active_broker_count": 17,
+    "broker_values": [
+      -2.0,
+      0.0,
+      1.0,
+      5.0,
+      5.0,
+      10.0
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "shinsegae_duty_free_fx_rate_impact",
+    "ticker": "004170",
+    "segment": "면세점",
+    "type": "asset",
+    "name": "원/달러 환율 변동에 따른 면세점 원가율 부담",
+    "asset_name": "USD/KRW 환율 및 면세 재고 원가율",
+    "monitoring_context": "급격한 원화 강세(환율 하락)로 고환율 시기 매입한 재고의 원가율이 상승하여 면세 수익성 개선이 제한되므로 환율 및 원가율 안정 여부를 점검합니다.",
+    "monitoring_method": "market_mcp의 fx_usd_krw 환율 동향을 조회하여 환율 변동에 따른 원가율 부담 요인을 상시 점검합니다. (활성 증권사 중앙값 기준: < 1300.0 KRW)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 1300.0,
+      "unit": "KRW"
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "fx_usd_krw"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "환율 변동에 따른 면세 부문 원가율 상승은 QoQ 수익성 하락으로 이어지므로 환율 안정이 면세점 실적 정상화의 핵심 조건임.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "교보증권(2026-11-11)",
+      "메리츠증권(2026-11-10)",
+      "미래에셋증권(2026-11-11)",
+      "삼성증권(2026-11-10)",
+      "신한투자증권(2026-11-11)",
+      "유안타증권(2026-11-16)",
+      "유진투자증권(2026-11-12)",
+      "한화투자증권(2026-10-06)"
+    ],
+    "consensus_count": 8,
+    "active_broker_count": 17,
+    "broker_values": [
+      1300.0,
+      1300.0,
+      1300.0
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "shinsegae_foreigner_inbound_sales_growth",
+    "ticker": "004170",
+    "segment": "백화점 / 면세점",
+    "type": "fundamental",
+    "name": "백화점 외국인 매출 및 인바운드 유입 성장률 둔화",
+    "asset_name": "신세계 백화점 외국인 매출 비중 및 입국자 수",
+    "monitoring_context": "방한 외국인 인바운드 유입 증가 및 외국인 매출 비중/성장세가 백화점 실적 상향 사이클을 견인하는 핵심 동인이므로 둔화 여부를 점검합니다.",
+    "monitoring_method": "신세계 백화점 내 외국인 매출 증가율 및 월간 방한 외국인 입국자 수가 일정 수준을 유지하는지 모니터링합니다. (활성 증권사 중앙값 기준: < 17.5 %)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 17.5,
+      "unit": "%"
+    },
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-02-28",
+    "status": "NO_SOURCE",
+    "evidence_quote": "외국인 인바운드 증가 및 주요 사이트 집객력 향상이 신세계의 실적 성장을 견인하는 핵심 드라이버이므로 지속 모니터링 필요",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "IBK투자증권(2026-11-11)",
+      "iM증권(2026-11-16)",
+      "메리츠증권(2026-11-10)",
+      "미래에셋증권(2026-11-11)",
+      "유안타증권(2026-11-16)",
+      "유진투자증권(2026-11-12)",
+      "하나증권(2026-11-11)"
+    ],
+    "consensus_count": 7,
+    "active_broker_count": 17,
+    "broker_values": [
+      9.2,
+      10.0,
+      25.0,
+      30.0
+    ],
+    "manual_lock": false
+  }
+]

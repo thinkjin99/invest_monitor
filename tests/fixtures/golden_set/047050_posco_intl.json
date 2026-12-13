@@ -1,0 +1,128 @@
+[
+  {
+    "hypothesis_id": "posco_senex_lagged_wti_floor",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "asset",
+    "name": "세넥스 4개월 시차 EIA WTI 기준선",
+    "asset_name": "국제 유가 (EIA WTI 현물)",
+    "monitoring_context": "세넥스 액화플랜트향 4분기 판가는 4개월 시차 EIA WTI(6~8월 평균 $83.06/bbl)에 연동되므로 기준 유가 하회 시 판가·마진 하락",
+    "monitoring_method": "market_mcp의 eia_wti_monthly_avg에서 lag_months=4 기준 월평균 WTI를 조회해 83.06 USD/bbl 미만이면 경고",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 83.06,
+      "unit": "USD/bbl",
+      "lag_months": 4
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "eia_wti_monthly_avg"
+    },
+    "deadline": "2026-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "4분기에 해당하는 6~8월 평균 83.06달러는 두 값 사이의 약 60% 지점이다. (2026-12-08-포스코인터내셔널-미얀마와-호주-4분기-판매가.md)"
+  },
+  {
+    "hypothesis_id": "posco_myanmar_wti_12m_avg_trend",
+    "ticker": "047050",
+    "segment": "미얀마 쉐 가스",
+    "type": "asset",
+    "name": "미얀마 쉐 가스 직전 12개월 WTI 평균 추세",
+    "asset_name": "국제 유가 (WTI 12개월 월평균)",
+    "monitoring_context": "미얀마 쉐 가스 분기 판가는 직전 12개월 EIA WTI 월평균에 50% 연동(4Q26 기준 78.65달러/배럴)되며 12개월 평균 하락 전환 시 차기 분기 판가 하방 압력",
+    "monitoring_method": "market_mcp에서 WTI 최근 12개월 월평균 시계열을 조회해 최근 12개월 평균이 78.65 USD/bbl 미만이거나 최근 4개월 평균이 12개월 평균을 하회하면 경고",
+    "execution_mode": "AGENT",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {},
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "eia_wti_monthly_avg"
+    },
+    "deadline": "2026-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "회사는 직전 네 분기 평균 국제유가에 50%... 유가는 직전 12개월 EIA WTI 현물 월평균... 2026년 4분기 직전 12개월 WTI 78.65달러/배럴 (2026-12-08-포스코인터내셔널-미얀마와-호주-4분기-판매가.md)"
+  },
+  {
+    "hypothesis_id": "posco_senex_aud_krw_floor",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "asset",
+    "name": "세넥스 원화 환산 AUD/KRW 환율 기준선",
+    "asset_name": "호주달러/원 환율 (AUD/KRW)",
+    "monitoring_context": "세넥스 4Q26 원화 매출 추정(11.86억원/억cf)은 10월~12월 초 평균 916.95원/호주달러를 적용했으며 원화 강세 심화 시 원화 환산 매출 감소",
+    "monitoring_method": "market_mcp의 fx_aud_krw에서 최신 AUD/KRW 환율을 조회해 916.95 KRW 미만이면 경고",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 916.95,
+      "unit": "KRW"
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "fx_aud_krw"
+    },
+    "deadline": "2026-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "10월 1일~12월 7일 양쪽 환율이 있는 RBA 47거래일 평균은 호주달러당 미화 0.6861달러, 원화 916.95원이었다 (2026-12-08-포스코인터내셔널-미얀마와-호주-4분기-판매가.md)"
+  },
+  {
+    "hypothesis_id": "posco_senex_4q26_op_base",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "disclosure",
+    "name": "세넥스 4Q26 대표 추정 영업이익 418억원 달성",
+    "asset_name": "세넥스 4분기 영업이익 (실적 공시)",
+    "monitoring_context": "139억cf 판매 및 3분기 호주달러 단위비용 유지 가정에서 4Q26 세넥스 대표 추정 영업이익 418억원 달성 여부 확인",
+    "monitoring_method": "dart_mcp의 047050_quarterly_report에서 4Q26 잠정/분기 실적 공시를 조회해 세넥스 영업이익이 418억원 이상이면 긍정 확인",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "GOOD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": ">=",
+      "target_value": 418.0,
+      "unit": "억원"
+    },
+    "source": {
+      "provider": "dart_mcp",
+      "query_key": "047050_quarterly_report"
+    },
+    "deadline": "2027-02-15",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "3분기 호주달러 단위비용 9.65호주달러/1,000cf 유지 시 원화 단위비용 8.85억원, 세넥스 영업이익 418억원 (2026-12-08-포스코인터내셔널-미얀마와-호주-4분기-판매가.md)"
+  },
+  {
+    "hypothesis_id": "posco_senex_unit_cost_cap",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "fundamental",
+    "name": "세넥스 원화 단위비용 9.50억원 민감도 상한",
+    "asset_name": "세넥스 원화 단위비용",
+    "monitoring_context": "원화 단위비용이 9.50억원/억cf까지 상승하면 세넥스 4Q26 영업이익이 418억원에서 328억원으로 90억원 감소하나, 세부 단위비용 자동 수집원 부재",
+    "monitoring_method": "결산 IR 자료에서 세넥스 원화 단위비용이 9.50 억원/억cf 이상인지 수동 확인 (자동 수집원 없음)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": ">=",
+      "target_value": 9.5,
+      "unit": "억원/억cf"
+    },
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-02-15",
+    "status": "NO_SOURCE",
+    "evidence_quote": "원화 단위비용이 11월 모델과 같은 9.50억원일 때 세넥스 영업이익 328억원, 세 사업 합계 1,270억원 (2026-12-08-포스코인터내셔널-미얀마와-호주-4분기-판매가.md)"
+  }
+]

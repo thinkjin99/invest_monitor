@@ -1,0 +1,180 @@
+[
+  {
+    "hypothesis_id": "oci_non_china_polysilicon_price_floor",
+    "ticker": "010060",
+    "segment": "OCI TerraSus(폴리)",
+    "type": "asset",
+    "name": "비중국산 폴리실리콘 가격 및 ASP 하한 유지",
+    "asset_name": "비중국산 폴리실리콘 가격 (USD/kg)",
+    "monitoring_context": "미국의 탈중국 규제와 Section 232 시행 속에서 비중국산 폴리실리콘 가격 및 ASP가 주요 하한선 이상을 유지하며 실적 개선세를 지지하는지 모니터링하기 위함.",
+    "monitoring_method": "마켓 데이터 또는 리서치 언급 비중국산 폴리실리콘 평균 가격이 기준선 이상을 유지하는지 모니터링 (활성 증권사 중앙값 기준: < 17.0 USD/kg)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 17.0,
+      "unit": "USD/kg"
+    },
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2027-03-31",
+    "status": "NO_SOURCE",
+    "evidence_quote": "비중국산 폴리실리콘 가격의 상승세가 유지되는지 확인하기 위함",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DB증권(2026-10-14)",
+      "교보증권(2026-10-30)",
+      "미래에셋증권(2026-10-29)",
+      "키움증권(2026-10-15)",
+      "하나증권(2026-10-30)"
+    ],
+    "consensus_count": 5,
+    "active_broker_count": 10,
+    "broker_values": [
+      17.0,
+      17.0,
+      17.0,
+      17.3
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "oci_us_section_232_policy_trend",
+    "ticker": "010060",
+    "segment": "OCI TerraSus",
+    "type": "news",
+    "name": "미국 Section 232 및 MIP 규제 정책 시행 및 탈중국 공급망 강화",
+    "asset_name": "미국 Section 232 및 MIP 정책",
+    "monitoring_context": "미국의 Section 232 시행, 최저수입가격(MIP) 및 추가관세 도입에 따른 비중국산 폴리실리콘 프리미엄 확대와 규제 불확실성 해소 여부를 점검.",
+    "monitoring_method": "news_mcp의 us_section_232_policy 또는 policy_news_search를 통해 Section 232, MIP 관련 규제 집행 및 세부 지침 발표 뉴스 모니터링",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "Section 232",
+        "MIP",
+        "최저수입가격",
+        "탈중국",
+        "추가관세"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "us_section_232_policy"
+    },
+    "deadline": "2026-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "Section 232 MIP 및 추가관세가 시행됨에 따라 저가 수입품의 가격 경쟁력이 약화되고 비중국산 폴리실리콘 가격 프리미엄 확대",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "iM증권(2026-11-05)",
+      "미래에셋증권(2026-10-29)",
+      "삼성증권(2026-10-30)",
+      "신영증권(2026-10-30)",
+      "유진투자증권(2026-10-30)",
+      "키움증권(2026-10-15)",
+      "하나증권(2026-10-30)"
+    ],
+    "consensus_count": 7,
+    "active_broker_count": 10,
+    "broker_values": [],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "oci_terrasus_shipment_growth",
+    "ticker": "010060",
+    "segment": "OCI TerraSus(폴리)",
+    "type": "fundamental",
+    "name": "OCI TerraSus 폴리실리콘 출하량 및 LTA 비중 확대",
+    "asset_name": "OCI TerraSus 폴리실리콘 판매량 및 LTA 비중",
+    "monitoring_context": "미국 고객사향 LTA 계약 개시 및 신규 계약에 힘입어 TerraSus의 분기 출하량 회복 및 연간 판매량 증가세가 이어지는지 확인.",
+    "monitoring_method": "분기 보고서 또는 공시를 통해 OCI TerraSus의 분기별 출하량, 판매량 및 LTA 계약 비중 추적",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "TerraSus",
+        "출하량",
+        "판매량",
+        "LTA",
+        "가동률"
+      ]
+    },
+    "source": {
+      "provider": "dart_mcp",
+      "query_key": "010060_quarterly_report"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "연간 TerraSus 판매량이 YoY +30% 증가하여 3만톤에 근접할 것으로 예상된다.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DB증권(2026-10-14)",
+      "iM증권(2026-11-24)",
+      "삼성증권(2026-12-09)",
+      "유진투자증권(2026-10-30)",
+      "키움증권(2026-10-15)"
+    ],
+    "consensus_count": 5,
+    "active_broker_count": 10,
+    "broker_values": [
+      7000.0
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "oci_holdings_enterprise_project_sale_recognition",
+    "ticker": "010060",
+    "segment": "OCI Enterprise",
+    "type": "fundamental",
+    "name": "OCI Enterprise(OCIE) 발전소 프로젝트 매각 및 이익 인식",
+    "asset_name": "OCI Enterprise 발전소 프로젝트 매각 영업이익",
+    "monitoring_context": "4분기 및 차년도 초로 이연된 태양광 발전소 프로젝트(약 250MW~700MW) 매각 영업이익이 정상적으로 실적에 반영되는지 점검.",
+    "monitoring_method": "dart_mcp의 분기 실적 공시를 통해 Enterprise 부문의 발전소 프로젝트 매각 이익 인식 여부 확인",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "Enterprise",
+        "프로젝트 매각",
+        "영업이익",
+        "발전소"
+      ]
+    },
+    "source": {
+      "provider": "dart_mcp",
+      "query_key": "010060_quarterly_report"
+    },
+    "deadline": "2027-02-15",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "이연된 250MW 프로젝트 매각이익이 4Q와 내년초에 순차적으로 인식되어야 실적 변동성 우려가 해소됨.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DB증권(2026-10-14)",
+      "iM증권(2026-11-05)",
+      "교보증권(2026-10-30)",
+      "신영증권(2026-10-30)",
+      "유진투자증권(2026-10-30)"
+    ],
+    "consensus_count": 5,
+    "active_broker_count": 10,
+    "broker_values": [
+      200.0
+    ],
+    "manual_lock": false
+  }
+]

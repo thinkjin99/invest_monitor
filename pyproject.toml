@@ -1,0 +1,22 @@
+[project]
+name = "hr-ax-monitor"
+version = "0.1.0"
+description = "HR Asset Management AX - Research Assumption Monitoring & Alerting System (Ver1 MVP)"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7.0",
+    "fastmcp>=2.0.0",
+    "streamlit>=1.38.0",
+    "openai>=1.50.0",
+    "google-genai>=0.5.0",
+    "pypdf>=4.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

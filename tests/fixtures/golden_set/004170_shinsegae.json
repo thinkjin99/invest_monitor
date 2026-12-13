@@ -1,0 +1,98 @@
+[
+  {
+    "hypothesis_id": "shinsegae_target_price_scenario",
+    "ticker": "004170",
+    "segment": "전사(밸류에이션)",
+    "type": "asset",
+    "name": "신세계 조건부 시나리오 주가 369,000원 도달",
+    "asset_name": "신세계 종가 (004170)",
+    "monitoring_context": "기존 조건부 시나리오(EPS 41,000원 × PER 9배 = 369,000원) 도달 여부 추적",
+    "monitoring_method": "market_mcp의 004170_close_price에서 신세계 일별 종가를 조회해 369000 KRW 이상이면 목표 시나리오 도달 알림",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "GOOD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": ">=",
+      "target_value": 369000.0,
+      "unit": "KRW"
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "004170_close_price"
+    },
+    "deadline": "2026-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "EPS 41,000원·PER 9배·369,000원은 기존 조건부 시나리오이며 현재가·하방 보장값이 아니다. (2026-09-28-신세계-내수지속성-성과급-투자가설-종합검토.md)"
+  },
+  {
+    "hypothesis_id": "shinsegae_domestic_sales_sustainability",
+    "ticker": "004170",
+    "segment": "백화점(본업)",
+    "type": "fundamental",
+    "name": "내국인 기존점 소비 지속성 및 8월 국적 분해 확인",
+    "asset_name": "신세계 내국인 백화점 거래액 및 기존점 성장률",
+    "monitoring_context": "내국인이 거래액의 90% 이상을 차지하나 8월 국적별 분해가 미확보이고 감속과 역성장을 구분할 명시적 훼손 임계치가 없어 보완 필요",
+    "monitoring_method": "9~10월 월간 및 3Q IR에서 내국인 기존점·구매객·정상가 판매 추이를 확인 (명시적 수치 기준 보완 필요)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {},
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2026-12-31",
+    "status": "NEEDS_THRESHOLD",
+    "evidence_quote": "2026-08 전체 거래액 +15%, 내국인·외국인 미확보; 내수의 중요성은 지지하되 내수 붕괴와 외국인 공백은 미확정 (2026-09-28-신세계-내수지속성-성과급-투자가설-종합검토.md)"
+  },
+  {
+    "hypothesis_id": "shinsegae_semiconductor_bonus_spillover",
+    "ticker": "004170",
+    "segment": "백화점(내수 소비)",
+    "type": "news",
+    "name": "2027년 초 반도체 성과급 소비 전이 가설",
+    "asset_name": "반도체 성과급 지급 및 백화점 소비 전이 뉴스",
+    "monitoring_context": "2027년 1~2월 지급 가정이나 전년 대비 세후 증분·소비 전환율·신세계 포착률 계수가 미확보되어 수치 기준 보완 필요",
+    "monitoring_method": "news_mcp의 semiconductor_bonus_payout에서 반도체 성과급 지급 조건·자사주 비중 관련 뉴스를 조회하고 세후 증분 기준 확정 후 판정",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "GOOD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "반도체 성과급",
+        "자사주 지급",
+        "백화점 소비 전이"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "semiconductor_bonus_payout"
+    },
+    "deadline": "2027-03-31",
+    "status": "NEEDS_THRESHOLD",
+    "evidence_quote": "전달식은 전년 대비 세후 가용 보상 증가액 × 추가 소비 전환율 × 국내 백화점 배분율 × 신세계 포착률이며 계수는 미확보다. (2026-09-28-신세계-내수지속성-성과급-투자가설-종합검토.md)"
+  },
+  {
+    "hypothesis_id": "shinsegae_energy_promo_cost_drag",
+    "ticker": "004170",
+    "segment": "백화점(판관비)",
+    "type": "fundamental",
+    "name": "유가·전기료·판촉비 상승에 따른 본업 이익 압박",
+    "asset_name": "백화점 에너지·인건비·판촉비 세부 비용",
+    "monitoring_context": "유가·전기료·원가 상승이 이익 압박 요인이나 회사 실제 증액이 미확인이고 세부 월간 비용을 조회할 MCP 수집원도 부재",
+    "monitoring_method": "분기 IR/공시에서 에너지·인건비·판촉·상각 비용과 총이익 비교 확인 (자동 수집원 없음)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {},
+    "source": {
+      "provider": "none",
+      "query_key": "none"
+    },
+    "deadline": "2026-12-31",
+    "status": "NO_SOURCE",
+    "evidence_quote": "유가·전기료·원가 상승이 이익 압박 | 조건부 위험; 회사 실제 증액 미확인 | 에너지·인건비·판촉·상각과 총이익 비교 (2026-09-28-신세계-내수지속성-성과급-투자가설-종합검토.md)"
+  }
+]

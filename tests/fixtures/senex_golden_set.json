@@ -1,0 +1,149 @@
+[
+  {
+    "hypothesis_id": "senex_4q26_sales_volume",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "fundamental",
+    "name": "4Q26 판매량 유지 가설",
+    "monitoring_context": "증설 후 판매량 유지 여부 점검. 일평균 판매량 보조지표 지속 모니터링",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 139.0,
+      "unit": "억cf",
+      "sub_metric": {
+        "metric": "daily_sales",
+        "operator": "<",
+        "target_value": 117.7,
+        "unit": "TJ/d"
+      }
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "senex_quarterly_production"
+    },
+    "deadline": "2027-01-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "4Q26 세넥스 판매량은 139억cf(일평균 117.7TJ/d) 수준을 하회할 경우 증설 지연으로 판단 (p.14)"
+  },
+  {
+    "hypothesis_id": "senex_lagged_wti_floor",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "asset",
+    "name": "EIA 현물 WTI 4개월 시차 연동",
+    "monitoring_context": "호주 내수 및 수출 단가 산식에 직전 4개월 시차 EIA 월평균 WTI 적용",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 83.1,
+      "unit": "USD/bbl",
+      "lag_months": 4
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "eia_wti_monthly_avg"
+    },
+    "deadline": "2026-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "판가 공식 상 4개월 시차를 두고 WTI $83.1/bbl을 하회할 경우 마진 스프레드 급감 (p.16)"
+  },
+  {
+    "hypothesis_id": "senex_aud_krw_exchange_rate",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "asset",
+    "name": "호주달러 환율 방어선",
+    "monitoring_context": "원화 환산 매출 인식에 직결되는 AUD/KRW 마지노선 모니터링",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 917.0,
+      "unit": "KRW"
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "fx_aud_krw"
+    },
+    "deadline": "2026-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "AUD/KRW 환율 917원 미만 시 원화 환산 이익 방어력 약화 (p.18)"
+  },
+  {
+    "hypothesis_id": "senex_krw_unit_cost_cap",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "fundamental",
+    "name": "원화 단위비용 상한선 초과",
+    "monitoring_context": "충족 시 4분기 세넥스 영업이익 전망치를 기존 418억원에서 328억원(-90억원)으로 하향 조정 필요",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": ">=",
+      "target_value": 9.5,
+      "unit": "억원/억cf"
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "senex_cost_per_volume"
+    },
+    "deadline": "2027-01-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "단위비용이 9.50억원/억cf를 넘길 경우 4Q 영업이익은 328억원으로 90억원 감소 불가피 (p.19)"
+  },
+  {
+    "hypothesis_id": "senex_4q26_operating_profit_target",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "disclosure",
+    "name": "4Q26 잠정 실적 확인",
+    "monitoring_context": "실적 공시 발표 시 목표 영업이익 달성 여부 확인",
+    "polarity": "GOOD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": ">=",
+      "target_value": 418.0,
+      "unit": "억원"
+    },
+    "source": {
+      "provider": "dart_mcp",
+      "query_key": "047050_quarterly_report"
+    },
+    "deadline": "2027-02-15",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "4Q26 영업이익 418억원 달성 여부가 증설 모멘텀의 최종 확인 잣대 (p.21)"
+  },
+  {
+    "hypothesis_id": "senex_aus_domestic_gas_cap",
+    "ticker": "047050",
+    "segment": "세넥스(호주 가스)",
+    "type": "news",
+    "name": "호주 내수 가스 공급 규제 및 가격 상한제",
+    "monitoring_context": "호주 정부 규제 뉴스 감지 대상이나 구체적 규제 상한가 및 적용 일자 미기재로 보완 필요",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "호주 가스 가격 상한",
+        "ADGSM",
+        "호주 공급 의무"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "australia_gas_policy"
+    },
+    "deadline": "2026-12-31",
+    "status": "NEEDS_THRESHOLD",
+    "evidence_quote": "정부 규제 및 내수 가스 공급 의무 강화 가능성 상존하나 수치적 영향은 명시되지 않음 (p.23)"
+  }
+]
