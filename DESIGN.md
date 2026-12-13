@@ -8,7 +8,7 @@
 
 핵심 문제 해결 포인트:
 1. **리서치-운용 단절 해소**: 보고서 발간 후 시간이 지나도 핵심 전제(유가·환율·판매량·규제·실적)를 매일 자동 추적.
-2. **컨센서스 변화(Rule Drift) 감지 & 노이즈 억제**: 1개 증권사의 일회성 코멘트에 흔들리지 않고, **증권사별 최신 스냅샷(`brokers/*.md`) → 최근 3개월 활성 증권사 50% 이상 합의 최종 룰(`final.md`)** 2계층 구조를 통해 핵심 드라이버만 선별하고, 최종 룰 자체의 추가·수정·삭제를 알림으로 포착.
+2. **컨센서스 변화(Rule Drift) 감지 & 노이즈 억제**: 1개 증권사의 일회성 코멘트에 흔들리지 않고, **증권사별 최신 스냅샷(`brokers/*.md`) → 최근 3개월 활성 증권사 히스테리시스 컨센서스 게이트(진입 ≥ 35% & 최소 3개사 / 유지 ≥ 25%)** 2계층 구조를 통해 핵심 드라이버만 선별하고, 최종 룰 자체의 추가·수정·삭제를 알림으로 포착.
 3. **환각·자의적 추정 차단**: 리포트에 수치/기준/수집원이 불분명한 항목은 AI가 임의로 채우지 않고 `NEEDS_THRESHOLD` / `NO_SOURCE`로 분리해 사람이 보완.
 4. **사람 중심 중간 계층**: AI가 뽑은 결과를 곧바로 난해한 JSON으로 굳히지 않고, 사람이 읽고 고칠 수 있는 **표준 마크다운 명세(`specs/{ticker}/final.md`)** 를 거쳐 정형화하며 수동 편집분을 보호.
 
@@ -29,7 +29,7 @@ specs/{ticker}/brokers/{증권사명}.md   (각 증권사의 최신 관점 스�
    │  활성 창 필터(코드): 기준일(as_of_date) 기준 최근 3개월(90일) 이내 리포트 발간 증권사만 분모(active_brokers)로 산정
    │  의미적 클러스터링: synthesizer_agent (보수적·저빈도 변경 원칙, 기존 final.md의 hypothesis_id 최대한 유지)
    │  결정론적 집계(코드):
-   │    ├─ 컨센서스 게이트: 최근 3개월 활성 증권사 중 50% 이상 동의한 가설만 최종 룰 편입
+   │    ├─ 컨센서스 게이트: 최근 3개월 활성 증권사 히스테리시스 기준(진입 ≥ 35% & 최소 3개사 / 유지 ≥ 25%) 통과 가설만 최종 룰 편입
    │    ├─ 수치 임계치 병합: 증권사별 NUMERIC 임계치 충돌 시 Python에서 결정론적 중앙값(Median) 산출
    │    └─ 수동 편집 보호: final.md에서 사람이 잠금/보완한 가설(manual_lock)은 자동 재합성 시 보존
    │  구조적 Diff(코드): 직전 rules/{ticker}.json과 비교 → 핵심 필드 변경 시 [룰 변경 알림(RULE_CHANGE)] 발송
@@ -49,10 +49,10 @@ rules/{ticker}.json (+ rules/history/{ticker}_{YYYY-MM-DD}.json 스냅샷)
    ▼
 AlertPayload(DATA_TRIGGER | RULE_CHANGE) + RuleEvaluationRecord(관측치·여유폭·연관 뉴스) + logs/db_gaps.jsonl
    │
-[Stage 4] 데일리 투자 아이디어 브리핑 리포트 발행 (설계 구체화 예정: engine/daily_briefing.py)
+[Stage 4] 데일리 투자 아이디어 브리핑 리포트 발행 (`engine/daily_briefing.py` + `engine/briefing_renderer.py`)
    │  전 종목의 RULE_CHANGE + 지표 스냅샷 + 투자 아이디어 연관 뉴스·공시 해석을 종합
    ▼
-reports/daily/{YYYY-MM-DD}.md / .html  (관심 종목 데일리 브리핑 페이지 자동 발행)
+reports/daily/{YYYY-MM-DD}.md / .html / .json  (관심 종목 데일리 브리핑 페이지 자동 발행)
 ```
 
 ### 디렉터리 구조 (리서치 대칭형 2계층 + 종목 내부 통합 히스토리)
@@ -79,9 +79,10 @@ data/
 alerts/
   └── history.json                                   # RULE_CHANGE + DATA_TRIGGER 통합 알림 이력 (중복 차단)
 reports/
-  └── daily/                                         # (Stage 4 예정) 데일리 투자 아이디어 브리핑 리포트
+  └── daily/                                         # Stage 4 데일리 투자 아이디어 브리핑 리포트
+      ├── {YYYY-MM-DD}.json                          # 브리핑 구조화 SSoT 데이터
       ├── {YYYY-MM-DD}.md                            # Markdown 브리핑 (Obsidian/Notion 호환)
-      └── {YYYY-MM-DD}.html                          # 정적 웹 페이지 브리핑 (브라우저/UI 열람)
+      └── {YYYY-MM-DD}.html                          # 정적 웹 페이지 브리핑 (브라우저/UI 열람 · PDF 인쇄)
 logs/
   ├── db_gaps.jsonl                                  # DB 미보유·노후화·미추출 개선 백로그
   ├── collector_runs.jsonl                           # Tier 2 수집 에이전트 실행 이력 (Tier 1 승격 판단 근거)
@@ -110,8 +111,8 @@ logs/
 ### 알림 이원화 및 룰 변경 알림(Rule Diff) 정책
 모든 알림은 **최종 모니터링 룰(`final.md` → `rules/{ticker}.json`)**을 기준으로 아래 2가지 경우에만 발송한다.
 1. **룰 변경 알림 (`RULE_CHANGE`)**: Stage 1B 결과 직전 최종 룰 대비 **구조적 변경**이 발생한 경우에만 발송한다.
-   - `RULE_ADDED`: 신규 `hypothesis_id`가 활성 증권사 ≥50% 동의를 얻어 최종 룰에 편입됨.
-   - `RULE_REMOVED`: 기존 `hypothesis_id`가 활성 증권사 동의율 50% 미만으로 하락하거나 만료되어 최종 룰에서 제외됨.
+   - `RULE_ADDED`: 신규 `hypothesis_id`가 활성 증권사 진입 기준(기본 ≥ 35% & 최소 3개사)을 통과해 최종 룰에 편입됨.
+   - `RULE_REMOVED`: 기존 `hypothesis_id`가 유지 기준(기본 ≥ 25%) 미만으로 하락하거나 만료되어 최종 룰에서 제외됨.
    - `RULE_MODIFIED`: 단순 설명 문구 변경은 무시하고, 핵심 실행 필드가 실제로 변경된 경우에만 발송.
 2. **실데이터 트리거 알림 (`DATA_TRIGGER`)**: Stage 3 데일리 모니터링에서 `rules/{ticker}.json` 조건이 충족되거나(`TRIGGERED`), 기한 만료(`DEADLINE_EXPIRED`), 데이터 결측(`NEEDS_CHECK`)이 발생한 경우 발송한다.
 
@@ -259,7 +260,7 @@ python -m engine.rule_update update --ticker 047050 [--as-of-date YYYY-MM-DD]
 | **유효 기한** | `deadline` | `YYYY-MM-DD` (추적 종료 또는 재검토 시점) | `2026-12-31` |
 | **관리 상태** | `status` | `AUTO_MONITOR` \| `NEEDS_THRESHOLD` \| `NO_SOURCE` | `AUTO_MONITOR` |
 | **근거 리포트** *(선택)* | `source_broker`, `source_date` | (증권사별 룰) 리포트 발행 증권사 및 발간일(`YYYY-MM-DD`) | `삼성증권 (2026-01-22)` |
-| **컨센서스 근거** *(최종 룰)* | `source_brokers`, `consensus_count`, `active_broker_count`, `broker_values` | (최종 룰) 동의한 최근 3개월 활성 증권사 목록, 동의 비율(≥50%), 중앙값 산출에 쓰인 증권사별 원 임계치 | `10/17개사 (58.8%)` / `[80.0, 83.1, 85.0]` |
+| **컨센서스 근거** *(최종 룰)* | `source_brokers`, `consensus_count`, `active_broker_count`, `broker_values` | (최종 룰) 동의한 최근 3개월 활성 증권사 목록, 동의 비율(진입 ≥35% / 유지 ≥25%), 중앙값 산출에 쓰인 증권사별 원 임계치 | `10/14개사 (71.4%)` / `[80.0, 83.1, 85.0]` |
 | **수동 잠금** *(선택)* | `manual_lock` | 사람이 `final.md`에서 직접 보완·확정한 가설을 자동 재합성 덮어쓰기로부터 보호 | `true` / `false` |
 | **근거 원문** | `evidence_quote` | 리서치 원문 발췌 문장 및 위치(페이지/섹션) | `판가 공식 상 ... (p.16)` |
 
@@ -326,7 +327,7 @@ company: 포스코인터내셔널
 scope: final
 active_window_days: 90
 active_broker_count: 14
-consensus_threshold: 0.5
+consensus_threshold: 0.35
 source_note: synthesized_from_14_active_brokers
 updated_at: 2026-12-11
 ---
@@ -356,6 +357,7 @@ updated_at: 2026-12-11
 | 유형 | 마크다운 표기 예시 | JSON `condition` 대응 |
 |---|---|---|
 | **단순 수치 (`NUMERIC`)** | ``NUMERIC | < 83.1 USD/bbl | lag_months=4`` | `{"eval_mode": "NUMERIC", "operator": "<", "target_value": 83.1, "unit": "USD/bbl", "lag_months": 4}` |
+| **미래 목표·램프업 (`TARGET`)** | ``NUMERIC | < 90.0 % | target_type=TARGET`` | `{"eval_mode": "NUMERIC", "operator": "<", "target_value": 90.0, "unit": "%", "target_type": "TARGET"}` |
 | **보조지표 포함 (`NUMERIC` + `sub_metric`)** | ``NUMERIC | < 140.0 억cf | sub_metric=daily_sales<118.0 TJ/d`` | `{"eval_mode": "NUMERIC", ..., "sub_metric": {"metric": "daily_sales", "operator": "<", "target_value": 118.0, "unit": "TJ/d"}}` |
 | **키워드 이벤트 (`EVENT`)** | ``EVENT | keywords=ADGSM, 호주 가스 가격 상한, 호주 공급 의무`` | `{"eval_mode": "EVENT", "keywords": ["ADGSM", "호주 가스 가격 상한", "호주 공급 의무"]}` |
 | **에이전트 복합 절차 (`AGENT`)** | ``AGENT_METHOD`` | `{}` (`monitoring_method`로 `monitor_agent` 실행) |
@@ -367,13 +369,14 @@ updated_at: 2026-12-11
 
 ## 5. 실데이터 전략: DB-First + External Fallback + Gap Logging
 
-1. **1차 조회 (Read-Only DB)**: `invest_wiki/data/local/financial_agent.db` 조회
+1. **1차 조회 (Read-Only 로컬 DB, 선택)**: `INVEST_WIKI_DB_PATH` 환경변수(또는 프로젝트 상대 경로 `data/local/financial_agent.db`)에 SQLite DB가 있으면 우선 조회하고, 미존재 시 외부 API 단독 모드로 동작한다. 모든 DB/외부 조회에는 `<= as_of_date` 기준일 컷오프를 적용해 리플레이 시 미래 데이터 누수(Look-ahead Bias)를 차단한다.
    - 거시/환율/원자재(`macro_indicator_values`, 월평균 시차 집계 지원)
    - 국내 주식(`stock_daily_ohlcv`)
    - 전자공시(`dart_filings`, 추후 `dart_financial_facts` 확장)
    - 뉴스(`external_articles`)
 2. **신선도(`staleness_days`) 검사 & 2차 외부 보충**:
-   - DB에 데이터가 없거나(`DB_MISSING`) 기준일 대비 노후화(`DB_STALE`)된 경우, 외부 소스(Yahoo Finance Chart API, Google News RSS, OpenDART API)에서 직접 보충 조회.
+   - DB에 데이터가 없거나(`DB_MISSING`) 기준일 대비 노후화(`DB_STALE`)된 경우, 외부 소스(Yahoo Finance Chart API, FRED CSV, KPX EPSIS/공공 OpenAPI, Google News RSS 최근 N일 Lookback 기본 7일 + 요청 간격/HTTP 429 지수 백오프 재시도, OpenDART API)에서 직접 보충 조회.
+   - 내부 파이프라인(`engine/monitor_and_compare.py`)은 `mcp_servers/*.py`의 동기 어댑터 함수를 직접 호출하고, `mcp_servers/*.py`는 외부 에이전트 연동용 FastMCP 엔트리포인트 역할을 겸한다. 오프라인 시연 픽스처는 `mcp_servers/demo_fixtures.py`로 완전 분리한다.
 3. **DB 개선 백로그 자동 기록 (`logs/db_gaps.jsonl`)**:
    - DB 미보유/노후화/수치 미추출이 발생할 때마다 원인(`gap_type`), `db_as_of`, `staleness_days`, 외부 보충 성공 여부를 자동 누적 기록하여 추후 DB 수집기 개선 근거로 활용.
 4. **침묵 실패 금지 (`NEEDS_CHECK`)**:
@@ -446,16 +449,49 @@ updated_at: 2026-12-11
 - **출력 범위**: `reports/daily/{YYYY-MM-DD}.{json, html, md}` 파일 생성까지 담당한다. HTML은 외부 CDN 의존 없는 자급형 문서로 `@media print` PDF 인쇄 스타일을 내장한다.
 
 ### 배지 체계 & 3계층 구성 (1일 1브리핑)
-- **배지 4종**: 🔴 `TRIGGERED` (임계치 이탈 / 핵심 이벤트 확정) · 🟠 `RULE_CHANGE` (컨센서스 룰 추가·수정·제외) · 🟡 `WATCH` (기준선 여유폭 ≤ 5% 근접 / 가설 연관 관찰 뉴스·공시) · ⚪ `NEEDS_CHECK` (데이터 결측·기한 만료) / 🟢 `OK` (정상).
-- **Layer 0 (오늘의 한 줄 결론)**: 배지별 카운트 요약 + `briefing_agent`가 작성한 2~3문장 Executive Summary.
-- **Layer 1 (오늘 주목해야 할 변화 피드)**: `TRIGGERED` → `RULE_CHANGE` → `WATCH` → `NEEDS_CHECK` 우선순위 순 정렬 + 배지 필터 버튼.
+- **배지 체계**: `TRIGGERED`는 영향 방향(`impact_direction`)에 따라 **🔴 `리스크 이탈`(NEGATIVE)**과 **🔵 `호재 확정`(POSITIVE)**으로 시각·카운트를 분리해 매니저가 악재 경보와 마일스톤 달성을 혼동하지 않도록 한다. 그 외 **🟠 `RULE_CHANGE`**(컨센서스 룰 변경) · **🟡 `WATCH`**(기준선 여유폭 ≤ 5% 근접 / 가설 연관 관찰 뉴스·공시) · **⚪ `NEEDS_CHECK`**(데이터 결측·기한 만료) · **🟢 `OK`**(정상).
+- **Layer 0 (오늘의 한 줄 결론)**: 방향성 분리 배지 카운트 요약 + `briefing_agent`가 작성한 2~3문장 Executive Summary.
+- **Layer 1 (오늘 주목해야 할 변화 피드)**: `리스크 이탈` → `호재 확정` → `RULE_CHANGE` → `WATCH` → `NEEDS_CHECK` 우선순위 순 정렬 + 배지 필터 버튼.
 - **Layer 2 (종목별 투자 아이디어 체크 카드)**:
-  - 변동 있는 종목: `briefing_agent`의 종목별 1~2문장 해석 + 룰 변경 + 정량 지표 스냅샷 테이블(기준선·현재값·여유폭) + 이벤트 체크 + `NO_SOURCE` 각주.
+  - 변동 있는 종목: `briefing_agent`의 종목별 1~2문장 해석 + 룰 변경 + 정량 지표 스냅샷 테이블(기준선·현재값·여유폭·기준일·상태, `AGENT` 판정 근거 포함) + 이벤트 체크 + `NO_SOURCE` 각주.
   - 무변동 종목: 1줄 압축 아코디언(클릭 시 상세 확인).
 
 ### 에이전트·스킬 배치 및 환각 차단
-- **결정론적 집계 & 렌더링 (`engine/daily_briefing.py`)**: 정량 수치·여유폭·배지·원문 링크·HTML/MD 렌더링은 100% Python 코드가 처리한다.
+- **결정론적 집계(`engine/daily_briefing.py`) & 렌더링(`engine/briefing_renderer.py`)**: 정량 수치·여유폭·배지·원문 링크·HTML/MD 렌더링은 100% Python 코드가 처리하며, 집계 모델과 출력 렌더러를 모듈로 분리해 유지보수성을 높였다.
 - **`briefing_agent` (`roles/briefing_agent.md` + `skills/compose_daily_briefing.md`)**: 검증된 집계 JSON만 입력받아 `BriefingNarrative`(Executive Summary + 변동 종목별 1~2문장 해석)만 Structured Output으로 생성한다. 전 종목 무변동인 날에는 LLM 호출 0회로 결정론적 요약을 사용하고, 호출 실패 시에도 결정론적 폴백으로 리포트 파일을 정상 생성한다.
+
+### 갱신 주기(Cadence) 기반 Delta-First 브리핑 설계 *(구현 완료)*
+
+> **문제 배경 (포스코인터내셔널 실전 검증에서 도출)**: 투자 아이디어를 구성하는 가설들은 각기 다른 **갱신 주기(Cadence)**와 **평가 시점(Deadline)**을 가진다. 예컨대 Henry Hub·WTI·환율·SMP는 매일 변동하는 반면, PT.ARC 정제공장 가동률(분기)·인니팜 CPO 생산능력(분기)·FRED CPO 판가(월간)는 수주~수개월 동안 관측치가 고정된다. 또한 2026년 8월 상업가동 초기(`60%`) 설비에 2027년 목표치(`90%`)를 즉시형 하한선(`< 90%`)으로 비교하면, 새 데이터 유입이 전혀 없는 평일에도 매일 `🔴 리스크 이탈`과 `🟡 관찰`이 반복 노출되어 운용역의 브리핑 피로도가 급증한다.
+
+핵심 원칙은 **"지표가 가격이냐 아니냐"가 아니라, "해당 데이터가 데일리로 변동하는가, 아니면 고유의 갱신 주기에 따라 갱신되는가"**를 기준으로 브리핑 노출과 판정 방식을 분리하는 것이다.
+
+#### (1) 데이터 갱신 주기(`cadence`) 3분류
+별도 수동 태깅 없이 `engine/catalog.py`(`resolve_cadence`)와 `specs/{종목명}/sources.md`(`refresh_cycle`) 메타데이터로부터 결정론적으로 판별한다.
+
+| Cadence | 정의 | 포스코인터내셔널 예시 | Layer 1(오늘의 변화 피드) 노출 조건 | 미갱신 날의 처리 |
+|---|---|---|---|---|
+| **`daily`** | 매 거래일/매일 관측치가 변동하는 요소 | Henry Hub 선물, WTI, 환율, KPX SMP | 매일 평가하여 이탈·근접 등 상태 반영 | Layer 2 **일간 추적 지표(Daily)** 테이블에 매일 최신값·전일비(`Δ`) 표시 |
+| **`periodic`** | 월간·분기 등 고유 주기로만 갱신되는 요소 | PT.ARC 가동률(분기), CPO 생산능력(분기), FRED CPO 판가(월간), DART 정기공시 | **신규 관측치(`data_as_of` / `observed_value` 변경)가 유입된 당일** 또는 `deadline` 도래 시에만 노출 (정상 진척 시 `🟢 정기 갱신(UPDATED)` 배지) | Layer 1·Layer 0 변화 카운트에서 **제외**. Layer 2 하단 **정기 점검 지표(Periodic, 접힌 아코디언)**에만 최신 확정치·기준일 보관 |
+| **`event`** | 비정기 뉴스·수시공시 이벤트 | 북미 셰일 M&A, 광양 터미널, B50 정책, 세넥스 착공 | Lookback 창 내 + **기노출 `seen_event_ids` 외 신규 기사/공시** 발생 시에만 노출 (Stage 3 LLM 호출 전 1차 필터링으로 토큰 절감) | Layer 1에서 **제외** (14일 이월 차단으로 재등장 방지) |
+
+#### (2) 직전 브리핑 대비 Delta 판정 (`reports/daily/{prev}.json` 활용)
+별도 상태 DB를 추가하지 않고 `before_date < as_of_date` 조건으로 직전 발행된 `reports/daily/{YYYY-MM-DD}.json`을 읽어 각 가설의 갱신 여부를 결정론적으로 판별한다(당일 재실행 시 자기 자신과 비교하지 않아 멱등성 보장).
+- **`is_fresh_update`**: `today.data_as_of != prev.data_as_of` 또는 `today.observed_value != prev.observed_value` 또는 `deadline` 도래 (특히 `periodic` 요소의 Layer 1 진입 게이트).
+- **`delta`**: 직전 관측치 대비 변화량(`60.0% → 72.0%, +12.0%p`)을 계산해 브리핑 문구와 표에 병기.
+- **`seen_event_ids`**: 기노출 뉴스 `url` / 공시 `rcept_no`를 `{event_id: first_seen_date}` 형태로 14일간 이월 보관해 Stage 3 LLM 검증 전·Stage 4 집계 시 동일 이벤트 반복 노출을 이중 차단.
+
+#### (3) 즉시형 방어선(`FLOOR`) vs 미래 목표·램프업(`TARGET`) 분리
+동일한 정량 수치(`NUMERIC`)라도 평가 시점 성격에 따라 두 유형으로 구분해 구조적 오탐을 방지한다(`condition.target_type`, 기본값 `FLOOR`).
+- **`FLOOR` (즉시형 방어선/상한선)**: 오늘 당장 기준선을 이탈하면 즉시 실적 훼손인 지표(유가·가스·환율·SMP 등) → 기존처럼 즉시 `🔴 리스크 이탈` 판정.
+- **`TARGET` (미래 시점 목표/램프업)**: `deadline`(예: `2027-12-31`)까지 점진적으로 도달해야 하는 지표(신규 공장 가동률 `60% → 90%`, 증설 목표 등) →
+  - 목표 달성(`observed >= target`): **`🔵 호재 확정`** (목표 조기/정상 달성)
+  - `deadline` 이전 & 미달: `observation_store` 직전 관측치 대비 **하락(램프업 역행)** 시에만 **`🔴 리스크 이탈`**, 그 외 신규 갱신 시에는 **`🟢 정기 갱신 (진척률 X%, 직전 대비 Δ)`**로 보고
+  - `deadline` 도달/경과 후 미달 확정 시: **`🔴 리스크 이탈`** (목표 미달 확정)
+
+#### (4) Layer 2 종목 카드 구조 개편
+- **일간 추적 지표 (Daily)**: 매일 변동하는 요소를 상단 메인 테이블에 항상 노출 (기준선 · 현재 관측치 · 전일비 · 여유폭 · 기준일 · 상태).
+- **정기 점검 지표 (Periodic)**: 갱신 주기가 월간/분기인 요소는 별도 하위 `<details>` 아코디언으로 분리해, **신규 갱신이 있는 날만 자동 펼침(`open`)**하고 평상시에는 접힌 현황판으로 유지한다.
 
 ---
 
@@ -475,7 +511,7 @@ updated_at: 2026-12-11
 MVP에서는 핵심 파이프라인 4축(**① 증권사별 추출 → ② 컨센서스 종합·룰 변경 알림 → ③ JSON 무손실 컴파일 → ④ 하이브리드 모니터링 정확도**) 검증에 집중한다. 아래 운영·확장 과제는 MVP 검증 이후 순차 반영한다.
 
 1. **가설·알람 생애주기 고도화**: 가설 `RESOLVED` 이력 관리, 알람 `Ack / Snooze / Resolve` 상태 모델, 애널리스트별 과거 예측 정확도 가중치(중앙값 대안 확장).
-2. **시간창·반복 알람 정책·배치 자동화**: 뉴스/공시 스캔 시간창(Lookback/Watermark), 조건 지속 시 매일 재알람 방지(State-change / Cooldown), 스케줄러·알림 채널(Telegram/Slack)·장애 전파.
+2. **배치 스케줄러·알림 채널 연동**: 스케줄러 + Telegram/Slack 어댑터 + 배치 장애 전파 (Cadence 기반 Delta-First 브리핑·`seen_event_ids`·`FLOOR`/`TARGET` 분리는 §5.5 반영 완료).
 3. **복합 출처 조건 & DART 공시 본문 수치 추출**: 다중 지표 조합식(예: WTI × 환율), `dart_financial_facts` 및 비정형 공시 본문/주석(잠정실적·자사주 소각 등) 수치 자동 추출.
 4. **Track B 시계열 집계 위임 & 운영 가드레일**: LLM 암산 방지를 위한 Python/MCP 집계 함수 위임, 토큰/비용 상한 및 Retry/Rate-limit 정책.
 5. **다종목·섹터 리포트 분배 및 식별자 매핑**: 섹터/비교 리포트의 공통 매크로 가설 분배, `ticker` ↔ `corp_code`(OpenDART) ↔ Yahoo 심볼 통합 매핑 테이블.

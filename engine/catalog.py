@@ -10,6 +10,7 @@ ProviderName = Literal[
     "public_data_mcp",
     "collector_agent",
 ]
+CadenceType = Literal["daily", "periodic", "event"]
 
 
 @dataclass(frozen=True)
@@ -26,12 +27,14 @@ class SourceSpec:
     fred_series_id: str | None = None
     max_staleness_days: int = 7
     supports_lag_months: bool = False
+    cadence: CadenceType = "daily"
+    refresh_cycle: str = "daily"
     demo_only: bool = False
     is_prefix_pattern: bool = False
 
 
-SOURCE_CATALOG: tuple[SourceSpec, ...] = (
-    # --- market_mcp: 실DB + 외부 Fallback 지원 지표 ---
+LIVE_SOURCE_CATALOG: tuple[SourceSpec, ...] = (
+    # --- market_mcp: 실DB + 외부 Fallback 지원 범용 시장/원자재/환율 지표 ---
     SourceSpec(
         provider="market_mcp",
         query_key="eia_wti_monthly_avg",
@@ -94,6 +97,8 @@ SOURCE_CATALOG: tuple[SourceSpec, ...] = (
         db_table="macro_indicator_values",
         yahoo_symbol=None,
         max_staleness_days=14,
+        cadence="periodic",
+        refresh_cycle="weekly",
     ),
     SourceSpec(
         provider="market_mcp",
@@ -105,14 +110,8 @@ SOURCE_CATALOG: tuple[SourceSpec, ...] = (
         yahoo_symbol=None,
         fred_series_id="PPOILUSDM",
         max_staleness_days=75,
-    ),
-    # --- public_data_mcp: 한국 공공 OpenAPI / 통계 ---
-    SourceSpec(
-        provider="public_data_mcp",
-        query_key="kpx_smp_land",
-        description="한국전력거래소(KPX) 육지 계통한계가격(SMP) 평균 (공공데이터 OpenAPI / EPSIS)",
-        unit="원/kWh",
-        max_staleness_days=14,
+        cadence="periodic",
+        refresh_cycle="monthly",
     ),
     SourceSpec(
         provider="market_mcp",
@@ -123,7 +122,29 @@ SOURCE_CATALOG: tuple[SourceSpec, ...] = (
         max_staleness_days=7,
         is_prefix_pattern=True,
     ),
-    # --- market_mcp: 기업 세부 운영지표 (시연/내부데이터 미수집) ---
+    # --- public_data_mcp: 한국 공공 OpenAPI / 통계 ---
+    SourceSpec(
+        provider="public_data_mcp",
+        query_key="kpx_smp_land",
+        description="한국전력거래소(KPX) 육지 계통한계가격(SMP) 평균 (공공데이터 OpenAPI / EPSIS)",
+        unit="원/kWh",
+        max_staleness_days=14,
+    ),
+    # --- news_mcp: 범용 뉴스/정책 이벤트 검색 ---
+    SourceSpec(
+        provider="news_mcp",
+        query_key="policy_news_search",
+        description="키워드 기반 일반 정책/시장 뉴스 검색 (DB external_articles + Google News RSS)",
+        db_table="external_articles",
+        max_staleness_days=14,
+        cadence="event",
+        refresh_cycle="event",
+        is_prefix_pattern=True,
+    ),
+)
+
+# 오프라인 시연·회귀 테스트 전용 픽스처 키 (운영 추출 프롬프트에는 노출하지 않음)
+DEMO_SOURCE_CATALOG: tuple[SourceSpec, ...] = (
     SourceSpec(
         provider="market_mcp",
         query_key="senex_quarterly_production",
@@ -173,77 +194,49 @@ SOURCE_CATALOG: tuple[SourceSpec, ...] = (
         unit="%",
         demo_only=True,
     ),
-    # --- dart_mcp ---
-    SourceSpec(
-        provider="dart_mcp",
-        query_key="047050_quarterly_report",
-        description="포스코인터내셔널 분기 실적 공시",
-        unit="억원",
-        db_table="dart_filings",
-        max_staleness_days=90,
-    ),
-    SourceSpec(
-        provider="dart_mcp",
-        query_key="000660_quarterly_op",
-        description="SK하이닉스 분기 잠정 영업이익 공시",
-        unit="조원",
-        db_table="dart_filings",
-        max_staleness_days=90,
-    ),
-    SourceSpec(
-        provider="dart_mcp",
-        query_key="000660_treasury_cancellation",
-        description="SK하이닉스 자기주식 소각 공시",
-        unit="조원",
-        db_table="dart_filings",
-        max_staleness_days=90,
-    ),
-    SourceSpec(
-        provider="dart_mcp",
-        query_key="010060_lta_disclosure",
-        description="OCI홀딩스 LTA 관련 공시/주석 조회",
-        unit="",
-        db_table="dart_filings",
-        max_staleness_days=90,
-    ),
-    # --- news_mcp ---
     SourceSpec(
         provider="news_mcp",
         query_key="australia_gas_policy",
-        description="호주 동부 가스 시장·ADGSM·가격 상한 규제 뉴스",
+        description="호주 동부 가스 시장·ADGSM·가격 상한 규제 뉴스 (레거시 별칭)",
         db_table="external_articles",
         max_staleness_days=14,
+        cadence="event",
+        refresh_cycle="event",
+        demo_only=True,
     ),
     SourceSpec(
         provider="news_mcp",
         query_key="us_section_232_policy",
-        description="미국 Section 232·CBP·MIP 관세 뉴스",
+        description="미국 Section 232·CBP·MIP 관세 뉴스 (레거시 별칭)",
         db_table="external_articles",
         max_staleness_days=14,
+        cadence="event",
+        refresh_cycle="event",
+        demo_only=True,
     ),
     SourceSpec(
         provider="news_mcp",
         query_key="semiconductor_bonus_payout",
-        description="반도체 성과급 지급 및 내수 소비 전이 뉴스",
+        description="반도체 성과급 지급 및 내수 소비 전이 뉴스 (레거시 별칭)",
         db_table="external_articles",
         max_staleness_days=14,
+        cadence="event",
+        refresh_cycle="event",
+        demo_only=True,
     ),
     SourceSpec(
         provider="news_mcp",
         query_key="000660_lta_terms",
-        description="SK하이닉스 LTA 계약 조건/재협상 뉴스",
+        description="SK하이닉스 LTA 계약 조건/재협상 뉴스 (레거시 별칭)",
         db_table="external_articles",
         max_staleness_days=14,
-    ),
-    SourceSpec(
-        provider="news_mcp",
-        query_key="policy_news_search",
-        description="키워드 기반 일반 정책/시장 뉴스 검색 (DB external_articles + Google News RSS)",
-        db_table="external_articles",
-        max_staleness_days=14,
-        is_prefix_pattern=True,
+        cadence="event",
+        refresh_cycle="event",
+        demo_only=True,
     ),
 )
+
+SOURCE_CATALOG: tuple[SourceSpec, ...] = LIVE_SOURCE_CATALOG + DEMO_SOURCE_CATALOG
 
 _BY_PROVIDER_KEY: dict[tuple[str, str], SourceSpec] = {
     (spec.provider, spec.query_key): spec for spec in SOURCE_CATALOG
@@ -273,6 +266,8 @@ def lookup_source_spec(provider: str, query_key: str) -> SourceSpec | None:
                 unit="억원",
                 db_table="dart_filings",
                 max_staleness_days=90,
+                cadence="periodic",
+                refresh_cycle="quarterly",
                 is_prefix_pattern=True,
             )
 
@@ -286,10 +281,39 @@ def lookup_source_spec(provider: str, query_key: str) -> SourceSpec | None:
             description=f"종목별 수집 지침서(sources.md) 기반 Tier 2 커스텀 지표 ({query_key})",
             unit="",
             max_staleness_days=120,
+            cadence="periodic",
+            refresh_cycle="quarterly",
             is_prefix_pattern=True,
         )
 
     return None
+
+
+def resolve_cadence(
+    provider: str,
+    query_key: str,
+    *,
+    eval_mode: str = "",
+    refresh_cycle: str | None = None,
+) -> tuple[CadenceType, str]:
+    """(provider, query_key, eval_mode, refresh_cycle)로부터 (cadence, refresh_cycle)을 결정론적으로 판별한다."""
+    em = (eval_mode or "").strip().upper()
+    if em == "EVENT" or provider == "news_mcp":
+        return "event", "event"
+
+    rc = (refresh_cycle or "").strip().lower()
+    if rc in {"daily", "weekly", "monthly", "quarterly"}:
+        return ("daily" if rc == "daily" else "periodic"), rc
+
+    spec = lookup_source_spec(provider, query_key)
+    if spec is not None:
+        return spec.cadence, spec.refresh_cycle
+
+    if provider == "collector_agent":
+        return "periodic", "quarterly"
+    if provider == "dart_mcp":
+        return "periodic", "quarterly"
+    return "daily", "daily"
 
 
 def is_registered_source(provider: str, query_key: str) -> bool:

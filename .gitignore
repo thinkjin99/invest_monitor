@@ -5,13 +5,22 @@ __pycache__/
 .eval_rules/
 .eval_stage2_md_to_json/
 .eval_stage1_2_llm_e2e/
-specs/
-rules/
+# 종목별 데이터는 기본 제외하되, 예시 종목(포스코인터내셔널 047050)의 자체 리포트·스펙·룰·관측 캐시는 포함
+specs/*
+!specs/포스코인터내셔널/
+rules/*
+!rules/047050.json
 alerts/
 logs/
 reports/
-research/
-data/
+research/*
+!research/포스코인터내셔널/
+research/포스코인터내셔널/*
+!research/포스코인터내셔널/*.pdf
+data/*
+!data/observations/
+data/observations/*
+!data/observations/047050.jsonl
 .env
 .DS_Store
 .replay/

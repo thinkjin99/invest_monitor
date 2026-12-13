@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from fastmcp import FastMCP
@@ -8,6 +9,7 @@ from mcp_servers.db_readonly import (
     query_latest_dart_filing_from_db,
     query_recent_dart_filings_from_db,
 )
+from mcp_servers.demo_fixtures import get_demo_dart_disclosure
 from mcp_servers.external_fetcher import fetch_opendart_disclosures
 
 mcp = FastMCP("dart_mcp")
@@ -22,8 +24,10 @@ def query_dart_disclosure(
     enable_external_fallback: bool = True,
     eval_mode: str = "NUMERIC",
     keywords: list[str] | None = None,
+    corp_code: str | None = None,
 ) -> dict[str, Any]:
     """Read-only DART disclosure lookup with live DB, OpenDART fallback, and demo_trigger."""
+    ref_date_str = (as_of_date or date.today().isoformat())[:10]
     if use_live_db and not demo_trigger:
         ticker = query_key.split("_")[0]
         if not (ticker.isdigit() and len(ticker) == 6):
@@ -50,8 +54,7 @@ def query_dart_disclosure(
                     "articles": recent["filings"],
                     "filing_title": top_filing["title"],
                     "filing_rcp_no": top_filing["article_id"],
-                    "as_of": (recent["latest_disclosure_datetime"] or "")[:10]
-                    or (as_of_date or "2026-12-10"),
+                    "as_of": (recent["latest_disclosure_datetime"] or "")[:10] or ref_date_str,
                     "staleness_days": recent.get("staleness_days"),
                     "is_stale": recent.get("is_stale", False),
                     "data_origin": "live_db",
@@ -80,7 +83,7 @@ def query_dart_disclosure(
                 "filing_rcp_no": filing["receipt_no"],
                 "disclosure_datetime": filing["disclosure_datetime"],
                 "source_url": filing["source_url"],
-                "as_of": filing["disclosure_datetime"][:10] or (as_of_date or "2026-12-10"),
+                "as_of": filing["disclosure_datetime"][:10] or ref_date_str,
                 "staleness_days": filing.get("staleness_days"),
                 "is_stale": filing.get("is_stale", False),
                 "source_label": f"dart_mcp:{query_key} (live:{filing['db_source']})",
@@ -95,9 +98,42 @@ def query_dart_disclosure(
                 },
             }
 
-        if enable_external_fallback:
-            ext = fetch_opendart_disclosures()
+        # OpenDART list.json은 8자리 corp_code 없이 호출하면 전 상장사 공시를 반환하므로
+        # corp_code가 명시된 경우에만 외부 조회를 허용해 타사 공시 오매칭을 차단한다.
+        if enable_external_fallback and corp_code:
+            ext = fetch_opendart_disclosures(
+                corp_code=corp_code,
+                end_de=ref_date_str.replace("-", ""),
+            )
             if ext.get("available") and ext.get("filings"):
+                if str(eval_mode).upper() == "EVENT":
+                    mapped = [
+                        {
+                            "article_id": str(f.get("rcept_no", "")),
+                            "title": str(f.get("report_nm", "")),
+                            "published_at": str(f.get("rcept_dt", "")),
+                            "url": f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={f.get('rcept_no', '')}"
+                            if f.get("rcept_no")
+                            else "",
+                            "snippet": str(f.get("flr_nm", "")),
+                        }
+                        for f in ext["filings"]
+                    ]
+                    return {
+                        "query_key": query_key,
+                        "articles": mapped,
+                        "filing_title": mapped[0]["title"],
+                        "filing_rcp_no": mapped[0]["article_id"],
+                        "as_of": mapped[0]["published_at"] or ref_date_str,
+                        "data_origin": "external_fallback",
+                        "source_label": f"dart_mcp:{query_key} (external:opendart_api)",
+                        "db_gap": {
+                            "gap_type": "DB_MISSING",
+                            "external_source": "opendart_api",
+                            "external_success": True,
+                            "improvement_note": f"dart_filings '{ticker}' 누락 -> OpenDART EVENT 목록 보충",
+                        },
+                    }
                 top = ext["filings"][0]
                 return {
                     "query_key": query_key,
@@ -107,7 +143,7 @@ def query_dart_disclosure(
                     "data_origin": "external_fallback",
                     "filing_title": top.get("report_nm", ""),
                     "filing_rcp_no": top.get("rcept_no", ""),
-                    "as_of": top.get("rcept_dt", "") or (as_of_date or "2026-12-10"),
+                    "as_of": top.get("rcept_dt", "") or ref_date_str,
                     "source_label": f"dart_mcp:{query_key} (external:opendart_api)",
                     "db_gap": {
                         "gap_type": "DB_MISSING",
@@ -127,68 +163,17 @@ def query_dart_disclosure(
             "db_gap": {
                 "gap_type": "DB_MISSING",
                 "external_success": False,
-                "improvement_note": f"dart_filings '{ticker}' 공시 없음 및 OpenDART 미연결(DART_API_KEY 필요)",
+                "improvement_note": (
+                    f"dart_filings '{ticker}' 공시 없음 및 OpenDART corp_code 미매핑/미연결"
+                ),
             },
         }
 
-    if query_key == "047050_quarterly_report":
-        return {
-            "query_key": query_key,
-            "value": 430.0 if demo_trigger else 405.0,
-            "unit": "억원",
-            "filing_title": (
-                "포스코인터내셔널 4Q26 세넥스 부문 잠정 실적 공시"
-                if demo_trigger
-                else "포스코인터내셔널 3Q26 실적 참고치 (4Q26 미발표)"
-            ),
-            "filing_rcp_no": "20261210000123" if demo_trigger else "20261114000099",
-            "as_of": as_of_date or "2026-12-10",
-            "data_origin": "demo_fixture",
-            "source_label": "dart_mcp:047050_quarterly_report",
-        }
-
-    if query_key == "000660_quarterly_op":
-        return {
-            "query_key": query_key,
-            "value": 83.3 if demo_trigger else 74.0,
-            "unit": "조원",
-            "filing_title": (
-                "SK하이닉스 분기 잠정 영업이익 83.3조원 공시"
-                if demo_trigger
-                else "SK하이닉스 직전 분기 참고 실적 74.0조원"
-            ),
-            "filing_rcp_no": "20261210000660",
-            "as_of": as_of_date or "2026-12-10",
-            "data_origin": "demo_fixture",
-            "source_label": "dart_mcp:000660_quarterly_op",
-        }
-
-    if query_key == "000660_treasury_cancellation":
-        return {
-            "query_key": query_key,
-            "value": 10.0 if demo_trigger else 5.0,
-            "unit": "조원",
-            "filing_title": (
-                "SK하이닉스 자기주식 10조원 소각 완료 공시"
-                if demo_trigger
-                else "SK하이닉스 자기주식 매입 진행 공시 (소각 5조원)"
-            ),
-            "filing_rcp_no": "20261210000661",
-            "as_of": as_of_date or "2026-12-10",
-            "data_origin": "demo_fixture",
-            "source_label": "dart_mcp:000660_treasury_cancellation",
-        }
-
-    return {
-        "query_key": query_key,
-        "value": None if not demo_trigger else 0.0,
-        "unit": "억원",
-        "status": "DATA_MISSING" if not demo_trigger else "OK",
-        "filing_title": f"{query_key} 공시 내역 없음",
-        "as_of": as_of_date or "2026-12-10",
-        "data_origin": "demo_fixture" if demo_trigger else "none",
-        "source_label": f"dart_mcp:{query_key}",
-    }
+    return get_demo_dart_disclosure(
+        query_key,
+        demo_trigger=demo_trigger,
+        as_of_date=as_of_date,
+    )
 
 
 if __name__ == "__main__":

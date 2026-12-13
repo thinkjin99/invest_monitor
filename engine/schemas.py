@@ -5,13 +5,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from engine.catalog import is_registered_source
+from engine.catalog import CadenceType, is_registered_source
 
 AssumptionType = Literal["asset", "fundamental", "disclosure", "news"]
 ExecutionMode = Literal["DETERMINISTIC", "AGENT"]
 Polarity = Literal["GOOD", "BAD"]
 Severity = Literal["HIGH", "MEDIUM", "LOW"]
 RuleStatus = Literal["AUTO_MONITOR", "NEEDS_THRESHOLD", "NO_SOURCE"]
+TargetType = Literal["FLOOR", "TARGET"]
 AlertState = Literal[
     "TRIGGERED",
     "WARNING",
@@ -26,6 +27,7 @@ SignalLevel = Literal["OK", "WATCH", "TRIGGERED", "NEEDS_CHECK", "DEADLINE_EXPIR
 ImpactDirection = Literal["POSITIVE", "NEGATIVE", "NEUTRAL"]
 
 VALID_NUMERIC_OPERATORS = frozenset({"<", "<=", ">", ">=", "=="})
+VALID_TARGET_TYPES = frozenset({"FLOOR", "TARGET"})
 
 
 class AssumptionRule(BaseModel):
@@ -193,6 +195,15 @@ def enforce_quality_gate(
                 }
             )
             return updated, "incomplete_numeric_condition"
+        raw_target_type = rule.condition.get("target_type")
+        if raw_target_type is not None and str(raw_target_type).upper() not in VALID_TARGET_TYPES:
+            updated = rule.model_copy(
+                update={
+                    "status": "NEEDS_THRESHOLD",
+                    "monitoring_context": f"{rule.monitoring_context} [자동검증: 미지원 target_type({raw_target_type})으로 NEEDS_THRESHOLD 전환]",
+                }
+            )
+            return updated, "invalid_target_type"
     elif eval_mode == "EVENT":
         keywords = rule.condition.get("keywords")
         if not isinstance(keywords, list) or not any(str(k).strip() for k in keywords):
@@ -308,3 +319,13 @@ class RuleEvaluationRecord(BaseModel):
     matched_items: list[dict[str, Any]] = Field(default_factory=list)
     monitoring_context: str = ""
     summary: str = ""
+    cadence: CadenceType = "daily"
+    refresh_cycle: str = ""
+    next_refresh_at: str | None = None
+    deadline: str = ""
+    target_type: TargetType = "FLOOR"
+    progress_pct: float | None = None
+    is_fresh_update: bool = True
+    prev_observed_value: float | str | None = None
+    delta_value: float | None = None
+    delta_text: str = ""

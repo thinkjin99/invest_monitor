@@ -6,15 +6,23 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-DEFAULT_INVEST_WIKI_DB = Path(
-    "/Users/myoungjin/programming/invest_wiki/data/local/financial_agent.db"
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_DEFAULT_DB_CANDIDATES: tuple[Path, ...] = (
+    _PROJECT_ROOT / "data" / "local" / "financial_agent.db",
+    _PROJECT_ROOT.parent / "invest_wiki" / "data" / "local" / "financial_agent.db",
 )
 
 
 def get_db_path() -> Path | None:
-    env_path = os.getenv("INVEST_WIKI_DB_PATH")
-    path = Path(env_path) if env_path else DEFAULT_INVEST_WIKI_DB
-    return path if path.exists() else None
+    """읽기 전용 로컬 금융 DB 경로를 탐색한다 (INVEST_WIKI_DB_PATH 우선, 미존재 시 None)."""
+    env_path = (os.getenv("INVEST_WIKI_DB_PATH") or "").strip()
+    if env_path:
+        path = Path(env_path).expanduser()
+        return path if path.exists() else None
+    for candidate in _DEFAULT_DB_CANDIDATES:
+        if candidate.exists():
+            return candidate
+    return None
 
 
 def _connect_readonly(db_path: Path) -> sqlite3.Connection:
@@ -128,11 +136,13 @@ def query_macro_indicator_from_db(
             SELECT miv.data_as_of, miv.period, miv.value, miv.unit, mi.indicator_name
             FROM macro_indicator_values miv
             JOIN macro_indicators mi ON mi.macro_indicator_id = miv.macro_indicator_id
-            WHERE mi.indicator_name = ? AND miv.value IS NOT NULL
+            WHERE mi.indicator_name = ?
+              AND miv.value IS NOT NULL
+              AND substr(miv.period, 1, 10) <= ?
             ORDER BY miv.data_as_of DESC
             LIMIT 1
             """,
-            (indicator_name,),
+            (indicator_name, ref_date.isoformat()),
         ).fetchone()
 
     if row is None:
@@ -210,11 +220,11 @@ def query_stock_price_from_db(
             """
             SELECT code, trade_date, close
             FROM stock_daily_ohlcv
-            WHERE code = ? AND close IS NOT NULL
+            WHERE code = ? AND close IS NOT NULL AND trade_date <= ?
             ORDER BY trade_date DESC
             LIMIT 1
             """,
-            (ticker,),
+            (ticker, ref_date.isoformat()),
         ).fetchone()
 
     if row is None:
@@ -247,17 +257,19 @@ def query_latest_dart_filing_from_db(
 
     ref_date = _parse_ref_date(as_of_date)
 
+    ref_iso = ref_date.isoformat()
+
     with _connect_readonly(db_path) as conn:
         if keyword:
             row = conn.execute(
                 """
                 SELECT receipt_no, report_name, filing_type, disclosure_datetime, period_end, source_url
                 FROM dart_filings
-                WHERE code = ? AND report_name LIKE ?
+                WHERE code = ? AND report_name LIKE ? AND substr(disclosure_datetime, 1, 10) <= ?
                 ORDER BY disclosure_datetime DESC
                 LIMIT 1
                 """,
-                (ticker, f"%{keyword}%"),
+                (ticker, f"%{keyword}%", ref_iso),
             ).fetchone()
         else:
             row = None
@@ -267,11 +279,11 @@ def query_latest_dart_filing_from_db(
                 """
                 SELECT receipt_no, report_name, filing_type, disclosure_datetime, period_end, source_url
                 FROM dart_filings
-                WHERE code = ?
+                WHERE code = ? AND substr(disclosure_datetime, 1, 10) <= ?
                 ORDER BY disclosure_datetime DESC
                 LIMIT 1
                 """,
-                (ticker,),
+                (ticker, ref_iso),
             ).fetchone()
 
     if row is None:
@@ -305,16 +317,17 @@ def query_recent_dart_filings_from_db(
         return None
 
     ref_date = _parse_ref_date(as_of_date)
+    ref_iso = ref_date.isoformat()
     with _connect_readonly(db_path) as conn:
         rows = conn.execute(
             """
             SELECT receipt_no, report_name, filing_type, disclosure_datetime, period_end, source_url
             FROM dart_filings
-            WHERE code = ?
+            WHERE code = ? AND substr(disclosure_datetime, 1, 10) <= ?
             ORDER BY disclosure_datetime DESC
             LIMIT ?
             """,
-            (ticker, max(1, int(limit))),
+            (ticker, ref_iso, max(1, int(limit))),
         ).fetchall()
 
     if not rows:
@@ -363,6 +376,7 @@ def query_articles_from_db(
         return None
 
     ref_date = _parse_ref_date(as_of_date)
+    ref_iso = ref_date.isoformat()
     clean_kws = [k.strip() for k in keywords if k and k.strip()]
 
     with _connect_readonly(db_path) as conn:
@@ -370,8 +384,9 @@ def query_articles_from_db(
             """
             SELECT MAX(published_at) AS latest_pub
             FROM external_articles
-            WHERE published_at LIKE '20__-%'
-            """
+            WHERE published_at LIKE '20__-%' AND substr(published_at, 1, 10) <= ?
+            """,
+            (ref_iso,),
         ).fetchone()
         db_latest = str(latest_row["latest_pub"]) if latest_row and latest_row["latest_pub"] else None
 
@@ -385,12 +400,12 @@ def query_articles_from_db(
             for kw in clean_kws:
                 like = f"%{kw}%"
                 params.extend([like, like, like])
-            params.append(limit)
+            params.extend([ref_iso, limit])
             rows = conn.execute(
                 f"""
                 SELECT article_id, title, url, publisher, published_at, body_excerpt
                 FROM external_articles
-                WHERE ({clauses})
+                WHERE ({clauses}) AND substr(published_at, 1, 10) <= ?
                 ORDER BY published_at DESC
                 LIMIT ?
                 """,

@@ -4,7 +4,7 @@ import pytest
 
 from mcp_servers.dart_mcp import query_dart_disclosure
 from mcp_servers.db_readonly import (
-    DEFAULT_INVEST_WIKI_DB,
+    get_db_path,
     query_latest_dart_filing_from_db,
     query_latest_wti_from_db,
     query_stock_info_from_db,
@@ -12,7 +12,7 @@ from mcp_servers.db_readonly import (
 from mcp_servers.market_mcp import query_market_metric, query_stock_snapshot
 
 pytestmark = pytest.mark.skipif(
-    not DEFAULT_INVEST_WIKI_DB.exists(),
+    get_db_path() is None,
     reason="invest_wiki local SQLite DB not present",
 )
 

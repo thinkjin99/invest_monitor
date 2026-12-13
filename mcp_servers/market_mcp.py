@@ -14,6 +14,11 @@ from mcp_servers.db_readonly import (
     query_stock_price_from_db,
     query_stock_series_from_db,
 )
+from mcp_servers.demo_fixtures import (
+    get_demo_macro_series,
+    get_demo_market_metric,
+    get_demo_stock_series,
+)
 from mcp_servers.external_fetcher import (
     fetch_fred_series,
     fetch_yahoo_kr_stock,
@@ -25,32 +30,6 @@ from mcp_servers.external_fetcher import (
 logger = logging.getLogger("hr_ax_monitor.market_mcp")
 
 mcp = FastMCP("market_mcp")
-
-_DEMO_FIXTURES: dict[str, dict[str, Any]] = {
-    "senex_quarterly_production": {
-        "normal": 144.2,
-        "triggered": 134.5,
-        "unit": "억cf",
-        "sub_metrics_normal": {"daily_sales": 121.0},
-        "sub_metrics_triggered": {"daily_sales": 114.2},
-    },
-    "eia_wti_monthly_avg": {
-        "normal": 85.4,
-        "triggered": 81.4,
-        "unit": "USD/bbl",
-        "extra": {"reference_month": "2026-08"},
-    },
-    "fx_aud_krw": {"normal": 932.5, "triggered": 912.0, "unit": "KRW"},
-    "fx_usd_krw": {"normal": 1380.0, "triggered": 1450.0, "unit": "KRW"},
-    "senex_cost_per_volume": {"normal": 8.90, "triggered": 9.85, "unit": "억원/억cf"},
-    "004170_monthly_gmv_yoy": {"normal": 18.5, "triggered": 12.4, "unit": "%"},
-    "004170_foreign_sales_share": {"normal": 7.5, "triggered": 8.9, "unit": "%"},
-    "oci_us_polysilicon_asp": {"normal": 19.2, "triggered": 21.8, "unit": "USD/kg"},
-    "us_wafer_mip": {"normal": 104.5, "triggered": 96.0, "unit": "USD/kg"},
-    "004170_close_price": {"normal": 185000.0, "triggered": 375000.0, "unit": "KRW"},
-    "000660_close_price": {"normal": 1453000.0, "triggered": 1620000.0, "unit": "KRW"},
-    "000660_lta_capa_ratio": {"normal": 45.0, "triggered": 54.0, "unit": "%"},
-}
 
 
 @mcp.tool(name="query_market_metric", description="사내 DB 및 외부 시장/펀더멘털 지표를 읽기 전용으로 조회한다.")
@@ -298,46 +277,12 @@ def query_market_metric(
             },
         }
 
-    # --- 오프라인/시연(Demo/Fixture) 모드 ---
-    if query_key in _DEMO_FIXTURES:
-        cfg = _DEMO_FIXTURES[query_key]
-        res: dict[str, Any] = {
-            "query_key": query_key,
-            "value": cfg["triggered"] if demo_trigger else cfg["normal"],
-            "unit": cfg["unit"],
-            "as_of": as_of_date or "2026-12-10",
-            "data_origin": "demo_fixture",
-            "source_label": f"market_mcp:{query_key}",
-        }
-        if query_key == "eia_wti_monthly_avg":
-            res["lag_months"] = lag_months
-        if "extra" in cfg:
-            res.update(cfg["extra"])
-        if "sub_metrics_normal" in cfg:
-            res["sub_metrics"] = (
-                cfg["sub_metrics_triggered"] if demo_trigger else cfg["sub_metrics_normal"]
-            )
-        return res
-
-    if demo_trigger:
-        return {
-            "query_key": query_key,
-            "value": 80.0,
-            "unit": "unit",
-            "as_of": as_of_date or "2026-12-10",
-            "data_origin": "demo_fixture",
-            "source_label": f"market_mcp:{query_key}",
-        }
-
-    return {
-        "query_key": query_key,
-        "value": None,
-        "unit": "",
-        "status": "UNSUPPORTED_QUERY",
-        "as_of": as_of_date or "2026-12-10",
-        "data_origin": "none",
-        "source_label": f"market_mcp:{query_key} (unsupported)",
-    }
+    return get_demo_market_metric(
+        query_key,
+        lag_months=lag_months,
+        demo_trigger=demo_trigger,
+        as_of_date=as_of_date,
+    )
 
 
 @mcp.tool(name="query_stock_snapshot", description="invest_wiki 로컬 DB에서 종목 기본 메타데이터를 읽기 전용으로 조회한다.")
@@ -451,35 +396,12 @@ def query_macro_series(
             },
         }
 
-    # --- 오프라인/시연(Demo/Fixture) 모드 ---
-    base_vals = (
-        [86.0, 85.5, 85.0, 84.8, 84.2, 83.5, 83.0, 82.0, 77.5, 76.2, 75.8, 74.9]
-        if demo_trigger
-        else [77.0, 77.5, 78.0, 78.2, 78.8, 79.1, 79.5, 80.0, 81.2, 82.0, 82.5, 83.1]
+    return get_demo_macro_series(
+        query_key,
+        months=n_months,
+        demo_trigger=demo_trigger,
+        as_of_date=as_of_date,
     )
-    vals = base_vals[-n_months:]
-    series = [
-        {"period": f"2026-{i + 1:02d}", "value": v, "sample_count": 20}
-        for i, v in enumerate(vals)
-    ]
-    recent4 = vals[-4:] if len(vals) >= 4 else vals
-    return {
-        "query_key": query_key,
-        "unit": "USD/bbl" if "wti" in query_key or "brent" in query_key else "unit",
-        "series": series,
-        "summary": {
-            "count": len(vals),
-            "avg_all": round(sum(vals) / len(vals), 4),
-            "avg_recent_4m": round(sum(recent4) / len(recent4), 4),
-            "min_value": min(vals),
-            "max_value": max(vals),
-            "latest_period": series[-1]["period"],
-            "latest_value": vals[-1],
-        },
-        "as_of": as_of_date or "2026-12-10",
-        "data_origin": "demo_fixture",
-        "source_label": f"market_mcp:{query_key}:series_{n_months}m",
-    }
 
 
 @mcp.tool(
@@ -554,26 +476,12 @@ def query_stock_series(
             },
         }
 
-    # --- 데모 픽스처 ---
-    base = 100000.0
-    closes = [base - i * 1000.0 for i in range(min(n_days, 10))] if demo_trigger else [base + i * 500.0 for i in range(min(n_days, 10))]
-    series = [{"date": f"2026-12-{i + 1:02d}", "close": c} for i, c in enumerate(closes)]
-    return {
-        "ticker": ticker,
-        "unit": "KRW",
-        "series": series,
-        "summary": {
-            "count": len(closes),
-            "avg_close": round(sum(closes) / len(closes), 2),
-            "min_close": min(closes),
-            "max_close": max(closes),
-            "latest_date": series[-1]["date"],
-            "latest_close": closes[-1],
-        },
-        "as_of": as_of_date or "2026-12-10",
-        "data_origin": "demo_fixture",
-        "source_label": f"market_mcp:{ticker}_series_{n_days}d",
-    }
+    return get_demo_stock_series(
+        ticker,
+        days=n_days,
+        demo_trigger=demo_trigger,
+        as_of_date=as_of_date,
+    )
 
 
 if __name__ == "__main__":

@@ -27,6 +27,8 @@ from engine.daily_briefing import (
     NarrativeFn,
     TickerBriefingInput,
     build_briefing_report,
+    extract_previous_seen_event_ids,
+    load_previous_briefing,
     save_daily_briefing,
 )
 from engine.extract_assumptions import ExtractorFn
@@ -149,6 +151,7 @@ def run_daily(
     use_live_db: bool = True,
     demo_trigger: bool = False,
     enable_external_fallback: bool = True,
+    news_lookback_days: int = 7,
     strict_rule_update: bool = False,
     force_synthesis: bool = False,
     max_workers: int = 1,
@@ -178,6 +181,16 @@ def run_daily(
         target_tickers = [tk.strip() for tk in tickers if tk.strip()]
     else:
         target_tickers = [item.ticker for item in discovered]
+
+    previous_briefing = (
+        load_previous_briefing(reports_dir, before_date=ref_date_str)
+        if (not skip_monitor or not skip_briefing)
+        else None
+    )
+    prev_seen_event_ids = extract_previous_seen_event_ids(
+        previous_briefing,
+        as_of_date=ref_date_str,
+    )
 
     ticker_results: list[TickerDailyResult] = []
     briefing_inputs: list[TickerBriefingInput] = []
@@ -247,6 +260,9 @@ def run_daily(
                     notifier=notifier,
                     agent_runner=agent_runner,
                     prefer_llm=prefer_llm_monitor,
+                    use_llm=use_llm_briefing,
+                    news_lookback_days=news_lookback_days,
+                    seen_event_ids=prev_seen_event_ids,
                 )
                 tk_rule_records = list(mon.rule_records)
                 rec_kwargs.update(
@@ -288,6 +304,7 @@ def run_daily(
                 as_of_date=ref_date_str,
                 use_llm=use_llm_briefing,
                 narrative_fn=narrative_fn,
+                previous_report=previous_briefing,
             )
             paths = save_daily_briefing(report, output_dir=reports_dir)
             briefing_html_path = str(paths.html_path)
@@ -436,6 +453,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="DB 미보유/노후화 시 외부(Yahoo/RSS/OpenDART) 보충 조회 비활성화",
     )
     parser.add_argument(
+        "--news-lookback-days",
+        type=int,
+        default=7,
+        help="Google News RSS 최근 기사 조회 기간(일, 기본값: 7, 0 이하이면 제한 없음)",
+    )
+    parser.add_argument(
         "--strict",
         action="store_true",
         help="일부 증권사 추출 실패 시 해당 종목 Stage 1B 중단",
@@ -491,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
         use_live_db=not args.no_live_db,
         demo_trigger=args.demo_trigger,
         enable_external_fallback=not args.no_external_fallback,
+        news_lookback_days=args.news_lookback_days,
         strict_rule_update=args.strict,
         force_synthesis=args.force_synthesis,
         max_workers=max(1, args.max_workers),

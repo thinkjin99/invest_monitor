@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 from typing import Any
 
 from fastmcp import FastMCP
 
 from mcp_servers.db_readonly import query_articles_from_db
+from mcp_servers.demo_fixtures import get_demo_policy_news
 from mcp_servers.external_fetcher import fetch_google_news_rss
 
 logger = logging.getLogger("hr_ax_monitor.news_mcp")
@@ -22,8 +24,10 @@ def query_policy_news(
     use_live_db: bool = False,
     as_of_date: str | None = None,
     enable_external_fallback: bool = True,
+    lookback_days: int = 7,
 ) -> dict[str, Any]:
     """Read-only policy & market news lookup with live DB + Google News RSS fallback."""
+    ref_date_str = (as_of_date or date.today().isoformat())[:10]
     if use_live_db and not demo_trigger:
         kws = keywords or [query_key.replace("_", " ")]
         db_res = query_articles_from_db(kws, as_of_date=as_of_date)
@@ -32,7 +36,7 @@ def query_policy_news(
             return {
                 "query_key": query_key,
                 "articles": db_res["articles"],
-                "as_of": (db_res.get("db_latest_published_at") or "")[:10] or (as_of_date or "2026-12-10"),
+                "as_of": (db_res.get("db_latest_published_at") or "")[:10] or ref_date_str,
                 "staleness_days": db_res.get("staleness_days"),
                 "is_stale": False,
                 "data_origin": "live_db",
@@ -45,17 +49,19 @@ def query_policy_news(
 
         if enable_external_fallback:
             try:
-                if company_name:
-                    try:
-                        ext = fetch_google_news_rss(kws, company_name=company_name)
-                    except TypeError:
-                        ext = fetch_google_news_rss(kws)
-                else:
+                try:
+                    ext = fetch_google_news_rss(
+                        kws,
+                        company_name=company_name,
+                        as_of_date=ref_date_str,
+                        lookback_days=lookback_days,
+                    )
+                except TypeError:
                     ext = fetch_google_news_rss(kws)
                 return {
                     "query_key": query_key,
                     "articles": ext["articles"],
-                    "as_of": as_of_date or "2026-12-10",
+                    "as_of": ref_date_str,
                     "is_stale": False,
                     "data_origin": "external_fallback",
                     "source_label": f"news_mcp:{query_key} (external:{ext['external_source']})",
@@ -74,7 +80,7 @@ def query_policy_news(
                     "query_key": query_key,
                     "articles": db_res["articles"] if db_res else [],
                     "status": "DATA_MISSING",
-                    "as_of": db_as_of or (as_of_date or "2026-12-10"),
+                    "as_of": db_as_of or ref_date_str,
                     "data_origin": "none",
                     "source_label": f"news_mcp:{query_key} (fallback_failed)",
                     "db_gap": {
@@ -91,7 +97,7 @@ def query_policy_news(
             "query_key": query_key,
             "articles": db_res["articles"] if db_res else [],
             "status": "DATA_MISSING",
-            "as_of": db_as_of or (as_of_date or "2026-12-10"),
+            "as_of": db_as_of or ref_date_str,
             "data_origin": "none",
             "source_label": f"news_mcp:{query_key} (db_gap)",
             "db_gap": {
@@ -103,56 +109,11 @@ def query_policy_news(
             },
         }
 
-    # --- 오프라인/시연(Demo/Fixture) 모드 ---
-    if query_key == "australia_gas_policy":
-        articles = (
-            [
-                {
-                    "title": "호주 정부, 동부 가스 시장 ADGSM 발동 검토 및 호주 가스 가격 상한 연장 논의",
-                    "article_id": "au-adgsm-2026-12-10",
-                    "published_at": "2026-12-10T07:30:00+10:00",
-                    "snippet": "호주 연방정부가 내수 공급 안정을 위해 호주 공급 의무 강화 및 가격 상한 재검토에 착수했다.",
-                }
-            ]
-            if demo_trigger
-            else []
-        )
-        return {
-            "query_key": query_key,
-            "articles": articles,
-            "as_of": as_of_date or "2026-12-10",
-            "data_origin": "demo_fixture",
-            "source_label": "news_mcp:australia_gas_policy",
-        }
-
-    if query_key == "us_section_232_policy":
-        articles = (
-            [
-                {
-                    "title": "미국 CBP, Section 232 온쇼어링 관세 면제 및 MIP 집행 세부 지침 발표",
-                    "article_id": "us-sec232-2026-12-10",
-                    "published_at": "2026-12-10T06:00:00-05:00",
-                    "snippet": "미 세관국경보호청(CBP)이 폴리실리콘·웨이퍼 MIP 적용 및 온쇼어링 승인 기업 면제 기준을 공고했다.",
-                }
-            ]
-            if demo_trigger
-            else []
-        )
-        return {
-            "query_key": query_key,
-            "articles": articles,
-            "as_of": as_of_date or "2026-12-10",
-            "data_origin": "demo_fixture",
-            "source_label": "news_mcp:us_section_232_policy",
-        }
-
-    return {
-        "query_key": query_key,
-        "articles": [],
-        "as_of": as_of_date or "2026-12-10",
-        "data_origin": "demo_fixture",
-        "source_label": f"news_mcp:{query_key}",
-    }
+    return get_demo_policy_news(
+        query_key,
+        demo_trigger=demo_trigger,
+        as_of_date=as_of_date,
+    )
 
 
 if __name__ == "__main__":

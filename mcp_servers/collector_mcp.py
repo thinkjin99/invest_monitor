@@ -31,6 +31,7 @@ def _format_observation_response(
     staleness_days: int,
     is_stale: bool,
     data_origin: str,
+    previous_obs: Any = None,
 ) -> dict[str, Any]:
     resp: dict[str, Any] = {
         "query_key": query_key,
@@ -42,11 +43,17 @@ def _format_observation_response(
         "source_type": obs.source_type,
         "source_ref": obs.source_ref,
         "evidence_quote": obs.evidence_quote,
+        "refresh_cycle": obs.refresh_cycle,
+        "next_refresh_at": obs.next_refresh_at,
         "staleness_days": staleness_days,
         "is_stale": is_stale,
         "data_origin": data_origin,
         "source_label": f"collector_agent:{query_key} ({obs.source_type}:{obs.source_ref})",
     }
+    if previous_obs is not None:
+        resp["previous_value"] = previous_obs.value
+        resp["previous_as_of"] = previous_obs.as_of
+        resp["previous_period"] = previous_obs.period
     if obs.payload:
         resp["payload"] = obs.payload
     return resp
@@ -96,6 +103,7 @@ def query_custom_metric(
                 staleness_days=cached.staleness_days,
                 is_stale=cached.is_stale,
                 data_origin="observation_cache",
+                previous_obs=cached.previous_observation,
             )
         return {
             "query_key": query_key,
@@ -139,6 +147,7 @@ def query_custom_metric(
             staleness_days=cached.staleness_days,
             is_stale=cached.is_stale,
             data_origin="observation_cache",
+            previous_obs=cached.previous_observation,
         )
 
     # 3) 갱신 필요 시 allow_live_collect=True이면 collector_agent 실행
@@ -152,12 +161,25 @@ def query_custom_metric(
             runs_path=runs_file,
         )
         if outcome.found and outcome.observation is not None:
+            refreshed = get_latest_observation(
+                safe_ticker,
+                query_key,
+                as_of_date=as_of_date,
+                max_staleness_days=guide.max_staleness_days,
+                observations_dir=obs_root,
+            )
+            prev_obs = (
+                refreshed.previous_observation
+                if refreshed is not None
+                else (cached.observation if cached is not None else None)
+            )
             return _format_observation_response(
                 query_key=query_key,
                 obs=outcome.observation,
                 staleness_days=outcome.staleness_days or 0,
                 is_stale=outcome.is_stale,
                 data_origin="collector_agent_live",
+                previous_obs=prev_obs,
             )
 
     # 4) 캐시에 노후 데이터만 있거나 아예 없는 경우 DATA_MISSING 반환 (침묵 실패 금지)

@@ -106,7 +106,8 @@
   - Stage 3 반환 구조 확장: `RuleEvaluationRecord`에 `buffer_pct`·`signal_level`(`OK`/`WATCH`/`TRIGGERED`/`NEEDS_CHECK`)·`impact_direction`·`matched_items` 추가 및 뉴스/공시 검증 스킬 3단계 확장
   - `roles/briefing_agent.md` + `skills/compose_daily_briefing.md` + `engine/daily_briefing.py` 구현 및 `run_daily.py` 말단 연동(`reports/daily/{YYYY-MM-DD}.{json,html,md}` 자동 생성)
 - [ ] **6-1. 가설·알람 생애주기 고도화**: 가설 `RESOLVED` 이력 관리, 알람 `Ack / Snooze / Resolve`, 애널리스트 정확도 기반 가중치 확장(중앙값 대안)
-- [ ] **6-2. 시간창·반복 알람 정책·배치/채널 자동화**: 뉴스/공시 Lookback Watermark, 상태 유지 시 반복 알람 억제(State-change / Cooldown), 스케줄러 + Telegram/Slack 어댑터 + 배치 장애 알림
+- [x] **6-2a. 갱신 주기(Cadence) 기반 Delta-First 브리핑 & `FLOOR`/`TARGET` 분리 (`DESIGN.md §5.5`)**: `daily`/`periodic`/`event` 자동 분류, 직전 브리핑 JSON 대비 신규 갱신(`is_fresh_update`·`UPDATED` 배지)·14일 `seen_event_ids` Stage 3 사전 필터링, `FLOOR` vs `TARGET` 판정 분리, Layer 2 일간/정기 테이블 분리, Google News RSS 요청 간격·429 백오프 반영
+- [ ] **6-2b. 배치 스케줄러 & 채널 자동화**: 스케줄러 + Telegram/Slack 어댑터 + 배치 장애 알림
 - [ ] **6-3. 복합 출처 & 비정형 공시 본문 추출**: 다중 지표 조합식, DART 비정형 공시 본문/주석(잠정실적·자사주 소각 등) 수치 추출
 - [ ] **6-4. Track B 집계 위임 & 운영 가드레일**: LLM 암산 방지용 집계 함수 위임, 토큰/비용 상한 및 Retry/Rate-limit
 - [ ] **6-5. 다종목·섹터 리포트 & 식별자 매핑**: 섹터/비교 리포트 공통 매크로 가설 분배, `ticker` ↔ `corp_code`(OpenDART) ↔ Yahoo 심볼 통합 매핑 테이블

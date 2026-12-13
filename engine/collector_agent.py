@@ -181,12 +181,13 @@ def gather_collection_context(
 
         elif channel == "web" and enable_external_fetch:
             keywords = guide.search_keywords or [guide.name]
-            query_terms = ([company_name] if company_name else []) + keywords[:3]
             try:
                 rss = fetch_google_news_rss(
-                    query_terms,
+                    keywords[:4],
+                    company_name=company_name or None,
                     as_of_date=ref_date,
-                    limit=6,
+                    lookback_days=30,
+                    max_items=6,
                 )
                 articles = rss.get("articles") or []
                 if articles:

@@ -7,13 +7,13 @@ description: 검증된 Stage 1B·3 구조화 결과를 바탕으로 데일리 �
 
 ## 1. 입력 데이터 구조
 Python 집계 엔진이 전달하는 JSON에는 아래 정보가 포함됩니다.
-- `as_of_date`: 기준일 (`YYYY-MM-DD`)
-- `counts`: `triggered`, `rule_change`, `watch`, `needs_check`, `ok_tickers`, `total_tickers`
-- `active_tickers`: 변동(`TRIGGERED` / `RULE_CHANGE` / `WATCH` / `NEEDS_CHECK`)이 1건 이상 발생한 종목 목록
+- `as_of_date`: 기준일 (`YYYY-MM-DD`), `previous_briefing_date`: 직전 브리핑 기준일
+- `counts`: `triggered`, `triggered_negative`, `triggered_positive`, `rule_change`, `watch`, `updated`, `needs_check`, `unchanged_tickers`, `total_tickers`
+- `active_tickers`: 변동(`TRIGGERED` / `RULE_CHANGE` / `WATCH` / `UPDATED` / `NEEDS_CHECK`)이 1건 이상 발생한 종목 목록
   - `ticker`, `company`
   - `rule_changes`: Stage 1B에서 발생한 `RULE_ADDED` / `RULE_MODIFIED` / `RULE_REMOVED` 요약 목록
-  - `signals`: `TRIGGERED` / `WATCH` / `NEEDS_CHECK` / `DEADLINE_EXPIRED` 가설의 관측치·기준선·여유폭·검증 뉴스 요약
-  - `ok_count`: 정상 유지 중인 활성 가설 수
+  - `signals`: 금일 변화가 발생한 가설(`daily` 이탈/근접, 신규 갱신된 `periodic` KPI, 미노출 신규 `event`)의 `cadence`, `target_type`, 관측치, `delta_text`, 기준선/목표치, `buffer_pct`/`progress_pct`, 검증 뉴스 요약
+  - `ok_count`: 정상 유지(및 금일 미갱신 정기 KPI 포함) 활성 가설 수
 - `unchanged_tickers`: 특이 업데이트가 없는 정상 종목 목록 (`ticker`, `company`, `ok_count`)
 
 ## 2. 출력 작성 규칙 (`BriefingNarrative`)
@@ -27,6 +27,7 @@ Python 집계 엔진이 전달하는 JSON에는 아래 정보가 포함됩니다
 - `active_tickers`에 포함된 종목 코드(`ticker`)를 키로 하여 각 종목당 **1~2문장**의 "투자 아이디어 관점 해석(So What?)"을 작성한다.
 - 단순히 숫자를 기계적으로 나열하지 말고, **해당 가설의 `monitoring_context`(왜 중요한지)와 연결**해 투자 아이디어에 어떤 의미가 있는지 짚는다.
 - 한 종목 안에서 호재/유지 신호와 악재/이탈 신호가 함께 있으면 대조해서 균형 있게 정리한다.
+- `target_type="TARGET"`(미래 목표/램프업) 가설이 정상 진척(`UPDATED`)으로 보고된 경우 "이탈"로 오해하지 말고 직전 대비 변화(`delta_text`)와 목표 대비 진척률(`progress_pct`) 중심으로 서술한다.
 - `unchanged_tickers`에 대해서는 commentary를 생성하지 않는다(결정론적 1줄 요약 사용).
 
 ## 3. 톤 & 스타일

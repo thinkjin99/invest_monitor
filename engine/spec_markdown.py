@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from engine.research_loader import resolve_krx_ticker_from_filename
-from engine.schemas import AssumptionRule, AssumptionRuleSet, VALID_NUMERIC_OPERATORS
+from engine.schemas import (
+    VALID_NUMERIC_OPERATORS,
+    VALID_TARGET_TYPES,
+    AssumptionRule,
+    AssumptionRuleSet,
+)
 from engine.storage import _atomic_write_text, next_versioned_path
 
 DEFAULT_SPECS_DIR = Path("specs")
@@ -106,6 +111,9 @@ def format_condition_line(rule: AssumptionRule) -> str:
         parts = ["NUMERIC", core]
         if cond.get("lag_months") is not None:
             parts.append(f"lag_months={int(cond['lag_months'])}")
+        target_type = str(cond.get("target_type", "")).strip().upper()
+        if target_type == "TARGET":
+            parts.append("target_type=TARGET")
         sub = cond.get("sub_metric")
         if isinstance(sub, dict) and sub.get("metric") and sub.get("operator") and sub.get("target_value") is not None:
             sub_unit = str(sub.get("unit", "")).strip()
@@ -179,6 +187,16 @@ def parse_condition_line(
                         line_no=line_no,
                         hypothesis_id=hypothesis_id,
                     ) from exc
+            elif key == "target_type":
+                tt = val.upper()
+                if tt not in VALID_TARGET_TYPES:
+                    raise SpecMarkdownParseError(
+                        f"target_type은 FLOOR 또는 TARGET이어야 합니다: '{val}'",
+                        line_no=line_no,
+                        hypothesis_id=hypothesis_id,
+                    )
+                if tt == "TARGET":
+                    cond["target_type"] = "TARGET"
             elif key == "sub_metric":
                 sm = _SUB_METRIC_RE.match(val)
                 if not sm or sm.group("op") not in VALID_NUMERIC_OPERATORS:

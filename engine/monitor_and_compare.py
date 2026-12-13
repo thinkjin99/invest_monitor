@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import asyncio
-import json
 import logging
 import operator as op_module
 import os
@@ -10,7 +8,6 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Literal
 
-from fastmcp import Client
 from pydantic import BaseModel, ConfigDict, Field
 
 try:
@@ -20,6 +17,7 @@ try:
 except ImportError:  # pragma: no cover
     pass
 
+from engine.catalog import resolve_cadence
 from engine.gap_tracker import (
     DEFAULT_DB_GAPS_PATH,
     DbGapRecord,
@@ -37,11 +35,15 @@ from engine.storage import (
     load_rules,
     send_alert,
 )
-from mcp_servers.collector_mcp import mcp as collector_mcp
-from mcp_servers.dart_mcp import mcp as dart_mcp
-from mcp_servers.market_mcp import mcp as market_mcp
-from mcp_servers.news_mcp import mcp as news_mcp
-from mcp_servers.public_data_mcp import mcp as public_data_mcp
+from mcp_servers.collector_mcp import query_custom_metric
+from mcp_servers.dart_mcp import query_dart_disclosure
+from mcp_servers.market_mcp import (
+    query_macro_series,
+    query_market_metric,
+    query_stock_series,
+)
+from mcp_servers.news_mcp import query_policy_news
+from mcp_servers.public_data_mcp import query_public_metric
 
 logger = logging.getLogger("hr_ax_monitor.monitor")
 
@@ -97,6 +99,191 @@ class EventVerificationDecision(BaseModel):
 PROXIMITY_WATCH_THRESHOLD_PCT = 5.0
 
 
+def extract_event_item_id(
+    item: dict[str, Any],
+    *,
+    ticker: str = "",
+    hypothesis_id: str = "",
+) -> str:
+    """뉴스·공시 항목의 중복 차단용 정규화 ID를 생성한다."""
+    rcp = str(item.get("rcept_no") or item.get("filing_rcp_no") or "").strip()
+    if rcp:
+        return f"dart:{rcp}"
+    url = str(item.get("url") or item.get("link") or "").strip()
+    if url:
+        return f"url:{url}"
+    art_id = str(item.get("article_id") or "").strip()
+    if art_id:
+        return f"art:{art_id}"
+    title = str(item.get("title") or "").strip().lower()
+    if title:
+        return f"title:{ticker}:{hypothesis_id}:{title}"
+    return ""
+
+
+def compute_target_progress_pct(
+    observed: float,
+    target: float,
+    *,
+    higher_is_better: bool = True,
+) -> float | None:
+    """미래 목표(TARGET) 대비 진척률(%)을 계산한다."""
+    if higher_is_better:
+        if target <= 0:
+            return None
+        return round((observed / target) * 100.0, 1)
+    if observed <= 0 or target <= 0:
+        return None
+    return round((target / observed) * 100.0, 1)
+
+
+def _evaluate_target_numeric(
+    *,
+    rule: AssumptionRule,
+    observed_f: float,
+    target_f: float,
+    op_str: str,
+    unit: str,
+    today: date,
+    deadline_date: date,
+    observation: dict[str, Any],
+    source_label: str,
+    checked_at_iso: str,
+) -> tuple[AlertPayload | None, float | None, str]:
+    """미래 목표·램프업(target_type='TARGET') 정량 지표를 평가한다."""
+    op_fn = _OPERATORS[op_str]
+    if rule.polarity == "BAD":
+        achieved = not op_fn(observed_f, target_f)
+        higher_is_better = op_str in {"<", "<="}
+    else:
+        achieved = op_fn(observed_f, target_f)
+        higher_is_better = op_str in {">", ">="}
+
+    progress_pct = compute_target_progress_pct(
+        observed_f,
+        target_f,
+        higher_is_better=higher_is_better,
+    )
+    prog_str = f"진척률 {progress_pct:.1f}%" if progress_pct is not None else ""
+
+    prev_raw = observation.get("previous_value")
+    prev_f: float | None = None
+    if isinstance(prev_raw, (int, float)) and not isinstance(prev_raw, bool):
+        prev_f = float(prev_raw)
+
+    base_details: dict[str, Any] = {
+        "observed": observed_f,
+        "operator": op_str,
+        "target": target_f,
+        "target_type": "TARGET",
+        "progress_pct": progress_pct,
+        "unit": unit,
+        "deadline": rule.deadline,
+        "data_origin": observation.get("data_origin", "unknown"),
+        "data_as_of": observation.get("as_of"),
+        "monitoring_context": rule.monitoring_context,
+    }
+    if prev_f is not None:
+        base_details["previous_value"] = prev_f
+        base_details["previous_as_of"] = observation.get("previous_as_of")
+
+    # 1) 목표 조기/정상 달성 -> 호재 확정 (POSITIVE)
+    if achieved:
+        summary = (
+            f"[{rule.name}] 목표 달성: 현재 {observed_f}{unit} "
+            f"(목표 {target_f}{unit}{', ' + prog_str if prog_str else ''})"
+        )
+        return (
+            AlertPayload(
+                hypothesis_id=rule.hypothesis_id,
+                ticker=rule.ticker,
+                hypothesis_name=rule.name,
+                polarity="GOOD",
+                severity=rule.severity,
+                alert_state="TRIGGERED",
+                summary=summary,
+                checked_source=source_label,
+                checked_at=checked_at_iso,
+                details={
+                    **base_details,
+                    "target_outcome": "ACHIEVED",
+                    "impact_direction": "POSITIVE",
+                },
+            ),
+            progress_pct,
+            summary,
+        )
+
+    # 2) 목표 기한(deadline) 도달/경과 후 미달 확정 -> 리스크 이탈 (NEGATIVE)
+    if today >= deadline_date:
+        summary = (
+            f"[{rule.name}] 목표 기한({rule.deadline}) 도달 — 미달 확정: "
+            f"현재 {observed_f}{unit} vs 목표 {target_f}{unit}"
+            f"{' (' + prog_str + ')' if prog_str else ''}"
+        )
+        return (
+            AlertPayload(
+                hypothesis_id=rule.hypothesis_id,
+                ticker=rule.ticker,
+                hypothesis_name=rule.name,
+                polarity="BAD",
+                severity=rule.severity,
+                alert_state="TRIGGERED",
+                summary=summary,
+                checked_source=source_label,
+                checked_at=checked_at_iso,
+                details={
+                    **base_details,
+                    "target_outcome": "MISSED_AT_DEADLINE",
+                    "impact_direction": "NEGATIVE",
+                },
+            ),
+            progress_pct,
+            summary,
+        )
+
+    # 3) 기한 이전 & 직전 관측치 대비 역행(램프업 하락) -> 리스크 이탈 (NEGATIVE)
+    regressed = False
+    if prev_f is not None:
+        regressed = (observed_f < prev_f) if higher_is_better else (observed_f > prev_f)
+    if regressed and prev_f is not None:
+        summary = (
+            f"[{rule.name}] 목표 램프업 역행 감지: {prev_f}{unit} → {observed_f}{unit} "
+            f"(목표 {target_f}{unit}, 기한 ~{rule.deadline})"
+        )
+        return (
+            AlertPayload(
+                hypothesis_id=rule.hypothesis_id,
+                ticker=rule.ticker,
+                hypothesis_name=rule.name,
+                polarity="BAD",
+                severity=rule.severity,
+                alert_state="TRIGGERED",
+                summary=summary,
+                checked_source=source_label,
+                checked_at=checked_at_iso,
+                details={
+                    **base_details,
+                    "target_outcome": "REGRESSED",
+                    "impact_direction": "NEGATIVE",
+                },
+            ),
+            progress_pct,
+            summary,
+        )
+
+    # 4) 기한 이전 정상 진행 중 -> OK (진척률 보고)
+    delta_part = ""
+    if prev_f is not None and observed_f != prev_f:
+        diff = observed_f - prev_f
+        delta_part = f", 직전 {prev_f}{unit} → {observed_f}{unit} ({diff:+.1f}{unit})"
+    note = (
+        f"목표 {target_f}{unit}(~{rule.deadline}) 대비 "
+        f"{prog_str or f'현재 {observed_f}{unit}'}{delta_part}"
+    )
+    return None, progress_pct, note
+
+
 def compute_numeric_buffer_pct(
     observed: float,
     target: float,
@@ -122,14 +309,23 @@ def _format_agent_observed_value(observation: dict[str, Any]) -> float | str | N
     summary = observation.get("summary")
     if isinstance(summary, dict):
         parts: list[str] = []
-        if summary.get("avg_4m") is not None:
-            parts.append(f"4M {summary['avg_4m']}")
+        avg_4m = summary.get("avg_recent_4m")
+        if avg_4m is None:
+            avg_4m = summary.get("avg_4m")
+        if avg_4m is not None:
+            parts.append(f"4M {round(float(avg_4m), 2)}")
         if summary.get("avg_all") is not None:
-            parts.append(f"12M {summary['avg_all']}")
-        elif summary.get("latest") is not None:
-            parts.append(f"최근 {summary['latest']}")
+            parts.append(f"12M {round(float(summary['avg_all']), 2)}")
+        else:
+            latest = summary.get("latest_value")
+            if latest is None:
+                latest = summary.get("latest")
+            if latest is not None:
+                parts.append(f"최근 {round(float(latest), 2)}")
         if parts:
             return " / ".join(parts)
+    if observation.get("agent_observed_summary"):
+        return str(observation["agent_observed_summary"])
     return None
 
 
@@ -223,121 +419,6 @@ def load_monitor_skill(skill_path: Path = DEFAULT_MONITOR_SKILL_PATH) -> str:
     return skill_path.read_text(encoding="utf-8")
 
 
-async def _call_mcp_tool_async(
-    provider: str,
-    query_key: str,
-    condition: dict[str, Any],
-    demo_trigger: bool,
-    use_live_db: bool = False,
-    as_of_date: str | None = None,
-    enable_external_fallback: bool = True,
-    company_name: str | None = None,
-    ticker: str | None = None,
-) -> dict[str, Any]:
-    if provider == "market_mcp":
-        tool_name = str(condition.get("_tool_name", "query_market_metric"))
-        async with Client(market_mcp) as client:
-            if tool_name == "query_macro_series":
-                result = await client.call_tool(
-                    "query_macro_series",
-                    {
-                        "query_key": query_key,
-                        "months": int(condition.get("months", 12) or 12),
-                        "demo_trigger": demo_trigger,
-                        "use_live_db": use_live_db,
-                        "as_of_date": as_of_date,
-                        "enable_external_fallback": enable_external_fallback,
-                    },
-                )
-            elif tool_name == "query_stock_series":
-                result = await client.call_tool(
-                    "query_stock_series",
-                    {
-                        "ticker": str(condition.get("ticker", query_key)),
-                        "days": int(condition.get("days", 30) or 30),
-                        "demo_trigger": demo_trigger,
-                        "use_live_db": use_live_db,
-                        "as_of_date": as_of_date,
-                        "enable_external_fallback": enable_external_fallback,
-                    },
-                )
-            else:
-                result = await client.call_tool(
-                    "query_market_metric",
-                    {
-                        "query_key": query_key,
-                        "lag_months": int(condition.get("lag_months", 0) or 0),
-                        "demo_trigger": demo_trigger,
-                        "use_live_db": use_live_db,
-                        "as_of_date": as_of_date,
-                        "enable_external_fallback": enable_external_fallback,
-                    },
-                )
-    elif provider == "dart_mcp":
-        async with Client(dart_mcp) as client:
-            result = await client.call_tool(
-                "query_dart_disclosure",
-                {
-                    "query_key": query_key,
-                    "demo_trigger": demo_trigger,
-                    "use_live_db": use_live_db,
-                    "as_of_date": as_of_date,
-                    "enable_external_fallback": enable_external_fallback,
-                    "eval_mode": str(condition.get("eval_mode", "NUMERIC")),
-                    "keywords": condition.get("keywords", []),
-                },
-            )
-    elif provider == "news_mcp":
-        async with Client(news_mcp) as client:
-            result = await client.call_tool(
-                "query_policy_news",
-                {
-                    "query_key": query_key,
-                    "keywords": condition.get("keywords", []),
-                    "company_name": company_name,
-                    "demo_trigger": demo_trigger,
-                    "use_live_db": use_live_db,
-                    "as_of_date": as_of_date,
-                    "enable_external_fallback": enable_external_fallback,
-                },
-            )
-    elif provider == "public_data_mcp":
-        async with Client(public_data_mcp) as client:
-            result = await client.call_tool(
-                "query_public_metric",
-                {
-                    "query_key": query_key,
-                    "as_of_date": as_of_date,
-                    "enable_external_fallback": enable_external_fallback,
-                },
-            )
-    elif provider == "collector_agent":
-        async with Client(collector_mcp) as client:
-            result = await client.call_tool(
-                "query_custom_metric",
-                {
-                    "ticker": str(ticker or condition.get("ticker") or ""),
-                    "query_key": query_key,
-                    "as_of_date": as_of_date,
-                    "company_name": company_name,
-                    "allow_live_collect": bool(condition.get("allow_live_collect", False)),
-                    "enable_external_fallback": enable_external_fallback,
-                },
-            )
-    else:
-        raise ValueError(f"Unsupported MCP provider: {provider}")
-
-    if hasattr(result, "data") and isinstance(result.data, dict):
-        return result.data
-    if hasattr(result, "content") and result.content:
-        text = getattr(result.content[0], "text", None)
-        if text:
-            return json.loads(text)
-    if isinstance(result, dict):
-        return result
-    raise RuntimeError(f"Unexpected MCP tool response from {provider}: {result}")
-
-
 def fetch_mcp_observation(
     provider: str,
     query_key: str,
@@ -348,21 +429,86 @@ def fetch_mcp_observation(
     enable_external_fallback: bool = True,
     company_name: str | None = None,
     ticker: str | None = None,
+    allow_live_collect: bool = False,
+    news_lookback_days: int = 7,
 ) -> dict[str, Any]:
-    """FastMCP 서버 도구를 동기 컨텍스트에서 안전하게 호출한다."""
-    return asyncio.run(
-        _call_mcp_tool_async(
-            provider,
-            query_key,
-            condition,
-            demo_trigger,
-            use_live_db,
+    """읽기 전용 데이터 어댑터 도구를 동기 함수로 직접 호출한다.
+
+    각 mcp_servers/*.py 모듈은 외부 에이전트용 FastMCP 서버 엔트리포인트로도 동작하며,
+    내부 파이프라인에서는 이벤트 루프 오버헤드와 중첩 async 충돌을 피하기 위해 직접 호출한다.
+    """
+    if provider == "market_mcp":
+        tool_name = str(condition.get("_tool_name", "query_market_metric"))
+        if tool_name == "query_macro_series":
+            return query_macro_series(
+                query_key=query_key,
+                months=int(condition.get("months", 12) or 12),
+                demo_trigger=demo_trigger,
+                use_live_db=use_live_db,
+                as_of_date=as_of_date,
+                enable_external_fallback=enable_external_fallback,
+            )
+        if tool_name == "query_stock_series":
+            return query_stock_series(
+                ticker=str(condition.get("ticker", query_key)),
+                days=int(condition.get("days", 30) or 30),
+                demo_trigger=demo_trigger,
+                use_live_db=use_live_db,
+                as_of_date=as_of_date,
+                enable_external_fallback=enable_external_fallback,
+            )
+        return query_market_metric(
+            query_key=query_key,
+            lag_months=int(condition.get("lag_months", 0) or 0),
+            demo_trigger=demo_trigger,
+            use_live_db=use_live_db,
             as_of_date=as_of_date,
             enable_external_fallback=enable_external_fallback,
-            company_name=company_name,
-            ticker=ticker,
         )
-    )
+
+    if provider == "dart_mcp":
+        return query_dart_disclosure(
+            query_key=query_key,
+            demo_trigger=demo_trigger,
+            use_live_db=use_live_db,
+            as_of_date=as_of_date,
+            enable_external_fallback=enable_external_fallback,
+            eval_mode=str(condition.get("eval_mode", "NUMERIC")),
+            keywords=condition.get("keywords", []),
+        )
+
+    if provider == "news_mcp":
+        return query_policy_news(
+            query_key=query_key,
+            keywords=condition.get("keywords", []),
+            company_name=company_name,
+            demo_trigger=demo_trigger,
+            use_live_db=use_live_db,
+            as_of_date=as_of_date,
+            enable_external_fallback=enable_external_fallback,
+            lookback_days=news_lookback_days,
+        )
+
+    if provider == "public_data_mcp":
+        return query_public_metric(
+            query_key=query_key,
+            as_of_date=as_of_date,
+            enable_external_fallback=enable_external_fallback,
+            demo_trigger=demo_trigger,
+            use_live_db=use_live_db,
+        )
+
+    if provider == "collector_agent":
+        return query_custom_metric(
+            ticker=str(ticker or condition.get("ticker") or ""),
+            query_key=query_key,
+            as_of_date=as_of_date,
+            company_name=company_name,
+            allow_live_collect=allow_live_collect or bool(condition.get("allow_live_collect", False)),
+            enable_external_fallback=enable_external_fallback,
+        )
+
+    raise ValueError(f"Unsupported MCP provider: {provider}")
 
 
 def _mcp_tool_declarations() -> list[dict[str, Any]]:
@@ -508,77 +654,6 @@ def _dispatch_agent_mcp_call(
             enable_external_fallback=enable_external_fallback,
         )
     raise ValueError(f"Unknown MCP tool: {tool_name}")
-
-
-def _run_monitor_agent_openai(
-    rule: AssumptionRule,
-    system_prompt: str,
-    as_of_date: date,
-    checked_at: str,
-    demo_trigger: bool,
-    use_live_db: bool = False,
-    enable_external_fallback: bool = True,
-) -> AlertPayload | None:
-    from openai import OpenAI
-
-    client = OpenAI()
-    model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-    tools = _mcp_tool_declarations()
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": system_prompt},
-        {
-            "role": "user",
-            "content": (
-                f"기준일(as_of_date): {as_of_date.isoformat()}\n"
-                f"확인시각(checked_at): {checked_at}\n"
-                f"아래 AssumptionRule의 monitoring_context와 condition을 해석해 적절한 MCP 도구를 호출하고 판정하라.\n\n"
-                f"{rule.model_dump_json(indent=2)}"
-            ),
-        },
-    ]
-
-    for _ in range(4):
-        resp = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            tools=tools,
-            temperature=0.0,
-        )
-        msg = resp.choices[0].message
-        if msg.tool_calls:
-            messages.append(msg.model_dump(exclude_none=True))
-            for tc in msg.tool_calls:
-                args = json.loads(tc.function.arguments or "{}")
-                obs = _dispatch_agent_mcp_call(
-                    tc.function.name,
-                    args,
-                    demo_trigger=demo_trigger,
-                    use_live_db=use_live_db,
-                    as_of_date=as_of_date.isoformat(),
-                    enable_external_fallback=enable_external_fallback,
-                )
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "content": json.dumps(obs, ensure_ascii=False),
-                    }
-                )
-            continue
-
-        parsed_resp = client.beta.chat.completions.parse(
-            model=model,
-            messages=messages,
-            response_format=MonitorDecision,
-            temperature=0.0,
-        )
-        decision = parsed_resp.choices[0].message.parsed
-        if decision and decision.triggered:
-            return decision.alert
-        return None
-
-
-    return None
 
 
 def _build_agent_needs_check_alert(
@@ -905,13 +980,18 @@ def evaluate_rule(
         f"{rule.source.get('provider', 'unknown')}:{rule.source.get('query_key', '')}",
     )
 
-    if today > deadline_date:
-        return _build_deadline_expired_alert(rule, today, checked_at_iso, source_label)
-
     obs_status = observation.get("status")
     eval_mode = rule.condition.get("eval_mode", "NUMERIC")
+    target_type = str(rule.condition.get("target_type", "FLOOR")).strip().upper()
+    if target_type not in {"FLOOR", "TARGET"}:
+        target_type = "FLOOR"
+
+    if today > deadline_date and not (eval_mode == "NUMERIC" and target_type == "TARGET"):
+        return _build_deadline_expired_alert(rule, today, checked_at_iso, source_label)
 
     if obs_status in {"UNSUPPORTED_QUERY", "DATA_MISSING", "DB_VALUE_UNEXTRACTED"}:
+        if today > deadline_date:
+            return _build_deadline_expired_alert(rule, today, checked_at_iso, source_label)
         db_gap = observation.get("db_gap") or {}
         note = db_gap.get("improvement_note") or obs_status
         details: dict[str, Any] = {
@@ -965,6 +1045,21 @@ def evaluate_rule(
         observed_f = float(observed)
         target_f = float(target)
         unit = rule.condition.get("unit", observation.get("unit", ""))
+
+        if target_type == "TARGET":
+            target_alert, _, _ = _evaluate_target_numeric(
+                rule=rule,
+                observed_f=observed_f,
+                target_f=target_f,
+                op_str=op_str,
+                unit=unit,
+                today=today,
+                deadline_date=deadline_date,
+                observation=observation,
+                source_label=source_label,
+                checked_at_iso=checked_at_iso,
+            )
+            return target_alert
 
         sub_triggered = False
         sub_details: dict[str, Any] = {}
@@ -1078,9 +1173,13 @@ def monitor_and_compare(
     notifier: Callable[[AlertPayload], None] | None = None,
     agent_runner: AgentRunnerFn | None = None,
     prefer_llm: bool = False,
+    use_llm: bool = True,
     verify_events_with_llm: bool = True,
     event_verifier: EventVerifierFn | None = None,
     proximity_watch_pct: float = PROXIMITY_WATCH_THRESHOLD_PCT,
+    allow_live_collect: bool = True,
+    news_lookback_days: int = 7,
+    seen_event_ids: set[str] | dict[str, str] | None = None,
 ) -> MonitorRunResult:
     """종목별 rules/{ticker}.json을 읽어 Role+Skill 기반 에이전트 또는 결정론적 엔진으로 평가 후 중복 방지 알람을 발송한다."""
     system_prompt = compose_agent_prompt(role_path, skill_path)
@@ -1095,12 +1194,15 @@ def monitor_and_compare(
         mode = "custom_agent"
     elif any(r.status == "AUTO_MONITOR" and r.execution_mode == "AGENT" for r in rules):
         mode = "hybrid_2track"
-    elif prefer_llm and get_gemini_api_key("flash"):
-        mode = "gemini_agent"
-    elif prefer_llm and os.getenv("OPENAI_API_KEY"):
-        mode = "openai_agent"
     else:
         mode = "deterministic_fallback"
+
+    effective_live_collect = (
+        allow_live_collect
+        and use_live_db
+        and not demo_trigger
+        and bool(get_gemini_api_key("flash"))
+    )
 
     evaluated = 0
     skipped = 0
@@ -1108,6 +1210,11 @@ def monitor_and_compare(
     send_results: list[SendAlertResult] = []
     rule_records: list[RuleEvaluationRecord] = []
     db_gaps: list[DbGapRecord] = []
+    seen_event_id_set: set[str] = (
+        set(seen_event_ids.keys())
+        if isinstance(seen_event_ids, dict)
+        else set(seen_event_ids or ())
+    )
 
     for rule in rules:
         if rule.status != "AUTO_MONITOR":
@@ -1168,8 +1275,16 @@ def monitor_and_compare(
         event_impact_direction: str | None = None
         event_matched_items: list[dict[str, Any]] = []
         event_summary_override: str = ""
+        rule_target_type = str(rule.condition.get("target_type", "FLOOR")).strip().upper()
+        if rule_target_type not in {"FLOOR", "TARGET"}:
+            rule_target_type = "FLOOR"
+        is_deterministic_target = (
+            rule.execution_mode == "DETERMINISTIC"
+            and str(rule.condition.get("eval_mode", "NUMERIC")).upper() == "NUMERIC"
+            and rule_target_type == "TARGET"
+        )
 
-        if today > date.fromisoformat(rule.deadline):
+        if today > date.fromisoformat(rule.deadline) and not is_deterministic_target:
             alert = _build_deadline_expired_alert(
                 rule, today, checked_at_iso, f"{provider}:{query_key}"
             )
@@ -1178,7 +1293,7 @@ def monitor_and_compare(
         elif rule.execution_mode == "AGENT":
             agent_gaps: list[dict[str, Any]] = []
             try:
-                if get_gemini_api_key("flash"):
+                if use_llm and get_gemini_api_key("flash"):
                     alert, observation = _run_monitor_agent_gemini(
                         rule,
                         system_prompt,
@@ -1189,21 +1304,15 @@ def monitor_and_compare(
                         enable_external_fallback=enable_external_fallback,
                         collected_gaps=agent_gaps,
                     )
-                elif os.getenv("OPENAI_API_KEY"):
-                    alert = _run_monitor_agent_openai(
-                        rule,
-                        system_prompt,
-                        today,
-                        checked_at_iso,
-                        demo_trigger,
-                        use_live_db=use_live_db,
-                        enable_external_fallback=enable_external_fallback,
-                    )
                 else:
                     alert = _build_agent_needs_check_alert(
                         rule,
                         checked_at_iso,
-                        "AGENT 가설 평가를 위한 GEMINI_API_KEY 또는 OPENAI_API_KEY가 미설정됨",
+                        (
+                            "오프라인(--no-llm) 모드에서는 AGENT 복합 가설을 수동 점검(NEEDS_CHECK)으로 분류함"
+                            if not use_llm
+                            else "AGENT 가설 평가를 위한 GEMINI_API_KEY(또는 FLASH_KEY)가 미설정됨"
+                        ),
                     )
             except Exception as exc:
                 logger.exception("AGENT monitor failed for %s: %s", rule.hypothesis_id, exc)
@@ -1212,6 +1321,10 @@ def monitor_and_compare(
                     checked_at_iso,
                     f"AGENT 호출/파싱 예외 발생: {exc}",
                 )
+
+            if alert is None and observation.get("agent_calculation_notes"):
+                eval_reason_override = str(observation["agent_calculation_notes"])
+                event_summary_override = str(observation["agent_calculation_notes"])
 
             for item in agent_gaps:
                 gap_dict = item["gap"]
@@ -1229,16 +1342,6 @@ def monitor_and_compare(
                 )
                 db_gaps.append(gap_rec)
                 record_db_gap(gap_rec, gaps_path=gaps_path)
-        elif mode == "openai_agent":
-            alert = _run_monitor_agent_openai(
-                rule,
-                system_prompt,
-                today,
-                checked_at_iso,
-                demo_trigger,
-                use_live_db=use_live_db,
-                enable_external_fallback=enable_external_fallback,
-            )
         else:
             observation = fetch_mcp_observation(
                 provider=provider,
@@ -1250,6 +1353,8 @@ def monitor_and_compare(
                 enable_external_fallback=enable_external_fallback,
                 company_name=company_name or None,
                 ticker=rule.ticker,
+                allow_live_collect=effective_live_collect,
+                news_lookback_days=news_lookback_days,
             )
             gap_dict = observation.get("db_gap")
             if isinstance(gap_dict, dict):
@@ -1268,8 +1373,35 @@ def monitor_and_compare(
                 db_gaps.append(gap_rec)
                 record_db_gap(gap_rec, gaps_path=gaps_path)
 
-            eval_reason_override: str | None = None
-            articles = observation.get("articles") or []
+            eval_reason_override = None
+            articles = list(observation.get("articles") or [])
+            if (
+                rule.condition.get("eval_mode") == "EVENT"
+                and articles
+                and seen_event_id_set
+            ):
+                unseen_articles = [
+                    art
+                    for art in articles
+                    if extract_event_item_id(
+                        art,
+                        ticker=rule.ticker,
+                        hypothesis_id=rule.hypothesis_id,
+                    )
+                    not in seen_event_id_set
+                ]
+                if len(unseen_articles) < len(articles):
+                    logger.info(
+                        "Filtered %d already-seen event item(s) for %s (%s)",
+                        len(articles) - len(unseen_articles),
+                        rule.hypothesis_id,
+                        rule.ticker,
+                    )
+                    observation = {**observation, "articles": unseen_articles}
+                    if not unseen_articles:
+                        eval_reason_override = "all_articles_already_seen"
+                articles = unseen_articles
+
             should_verify_event = (
                 rule.condition.get("eval_mode") == "EVENT"
                 and bool(articles)
@@ -1401,8 +1533,15 @@ def monitor_and_compare(
             if rule.execution_mode == "AGENT"
             else observation.get("value")
         )
+        cadence_val, refresh_cycle_val = resolve_cadence(
+            provider,
+            query_key,
+            eval_mode=eval_mode_str,
+            refresh_cycle=observation.get("refresh_cycle"),
+        )
 
         buffer_pct: float | None = None
+        progress_pct: float | None = None
         if (
             eval_mode_str == "NUMERIC"
             and op_str in _OPERATORS
@@ -1410,9 +1549,30 @@ def monitor_and_compare(
             and target_val is not None
         ):
             try:
-                buffer_pct = compute_numeric_buffer_pct(float(observed_val), float(target_val), op_str)
+                obs_f = float(observed_val)
+                tgt_f = float(target_val)
+                if rule_target_type == "TARGET":
+                    _, progress_pct, target_note = _evaluate_target_numeric(
+                        rule=rule,
+                        observed_f=obs_f,
+                        target_f=tgt_f,
+                        op_str=op_str,
+                        unit=str(rule.condition.get("unit", observation.get("unit", ""))),
+                        today=today,
+                        deadline_date=date.fromisoformat(rule.deadline),
+                        observation=observation,
+                        source_label=observation.get("source_label", f"{provider}:{query_key}"),
+                        checked_at_iso=checked_at_iso,
+                    )
+                    if alert is None and not event_summary_override:
+                        event_summary_override = target_note
+                        if eval_reason_override is None:
+                            eval_reason_override = target_note
+                else:
+                    buffer_pct = compute_numeric_buffer_pct(obs_f, tgt_f, op_str)
             except (TypeError, ValueError):
                 buffer_pct = None
+                progress_pct = None
 
         if eval_status == "DEADLINE_EXPIRED":
             signal_level = "DEADLINE_EXPIRED"
@@ -1422,13 +1582,25 @@ def monitor_and_compare(
             signal_level = "TRIGGERED"
         elif event_signal_override == "WATCH":
             signal_level = "WATCH"
-        elif buffer_pct is not None and 0.0 <= buffer_pct <= proximity_watch_pct:
+        elif (
+            rule_target_type != "TARGET"
+            and buffer_pct is not None
+            and 0.0 <= buffer_pct <= proximity_watch_pct
+        ):
             signal_level = "WATCH"
         else:
             signal_level = "OK"
 
+        if event_impact_direction is None and alert is not None:
+            alert_dir = (alert.details or {}).get("impact_direction")
+            if alert_dir in {"POSITIVE", "NEGATIVE", "NEUTRAL"}:
+                event_impact_direction = str(alert_dir)
         if event_impact_direction is None and signal_level == "TRIGGERED":
-            event_impact_direction = "NEGATIVE" if rule.polarity == "BAD" else "POSITIVE"
+            event_impact_direction = (
+                "NEGATIVE"
+                if (alert.polarity if alert is not None else rule.polarity) == "BAD"
+                else "POSITIVE"
+            )
 
         rule_records.append(
             RuleEvaluationRecord(
@@ -1458,6 +1630,13 @@ def monitor_and_compare(
                 matched_items=event_matched_items,
                 monitoring_context=rule.monitoring_context,
                 summary=event_summary_override or (alert.summary if alert else ""),
+                cadence=cadence_val,
+                refresh_cycle=refresh_cycle_val,
+                next_refresh_at=observation.get("next_refresh_at"),
+                deadline=rule.deadline,
+                target_type=rule_target_type,  # type: ignore[arg-type]
+                progress_pct=progress_pct,
+                prev_observed_value=observation.get("previous_value"),
             )
         )
 

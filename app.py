@@ -5,13 +5,21 @@ from pathlib import Path
 from typing import Any
 
 import streamlit as st
+import streamlit.components.v1 as components
 
-from engine.catalog import SOURCE_CATALOG
+from engine.catalog import LIVE_SOURCE_CATALOG
+from engine.daily_briefing import DEFAULT_DAILY_REPORTS_DIR
 from engine.gap_tracker import DEFAULT_DB_GAPS_PATH, load_db_gaps
 from engine.monitor_and_compare import MonitorRunResult, monitor_and_compare
+from engine.observation_store import (
+    DEFAULT_OBSERVATIONS_DIR,
+    MetricObservation,
+    compute_next_refresh_at,
+    record_observation,
+)
 from engine.research_loader import DEFAULT_RESEARCH_DIR
 from engine.rule_update import SynthesisSettings, run_rule_update
-from engine.run_daily import DEFAULT_RUNS_LOG_PATH, load_daily_runs
+from engine.run_daily import DEFAULT_RUNS_LOG_PATH, load_daily_runs, run_daily
 from engine.schemas import AssumptionRule, RuleEvaluationRecord
 from engine.spec_markdown import (
     DEFAULT_SPECS_DIR,
@@ -37,14 +45,14 @@ from engine.storage import (
 from engine.synthesize_rules import RuleDiffItem, format_rule_change_detail
 
 st.set_page_config(
-    page_title="HR-AX 투자 아이디어 모니터링 (2-Tier Spec MD MVP)",
+    page_title="HR-AX 투자 아이디어 데일리 브리핑 & 모니터링",
     layout="wide",
 )
 
 st.title("HR-AX 투자 아이디어 모니터링 시스템")
 st.caption(
-    "2계층 Spec MD(증권사별 스냅샷 → 활성 증권사 컨센서스 final.md) · 결정론적 JSON 컴파일 · "
-    "2-Track 하이브리드 모니터링 · RULE_CHANGE / DATA_TRIGGER 통합 알람"
+    "2계층 컨센서스 Spec MD(brokers/*.md → final.md) · 결정론적 JSON 컴파일 · "
+    "2-Track 하이브리드 모니터링 · Stage 4 데일리 브리핑 리포트"
 )
 
 RESEARCH_DIR = DEFAULT_RESEARCH_DIR
@@ -53,6 +61,8 @@ RULES_DIR = DEFAULT_RULES_DIR
 HISTORY_PATH = DEFAULT_ALERTS_HISTORY_PATH
 GAPS_PATH = DEFAULT_DB_GAPS_PATH
 RUNS_LOG_PATH = DEFAULT_RUNS_LOG_PATH
+REPORTS_DIR = DEFAULT_DAILY_REPORTS_DIR
+OBSERVATIONS_DIR = DEFAULT_OBSERVATIONS_DIR
 
 RULE_CHANGE_STATES = frozenset({"RULE_ADDED", "RULE_MODIFIED", "RULE_REMOVED"})
 DATA_TRIGGER_STATES = frozenset({"TRIGGERED", "DEADLINE_EXPIRED", "NEEDS_CHECK"})
@@ -179,11 +189,11 @@ with st.sidebar:
 
     st.divider()
     as_of_str = st.text_input("기준일 (as_of_date)", value=date.today().isoformat()).strip()
-    prefer_llm = st.checkbox("LLM API 사용 (Stage 1A/1B)", value=True)
-    use_live_db = st.toggle("invest_wiki 실DB 읽기 전용 조회 (Stage 3)", value=True)
-    enable_external_fallback = st.toggle("외부 Fallback 허용 (Yahoo/RSS/DART)", value=True)
+    prefer_llm = st.checkbox("LLM API 사용 (Gemini)", value=True)
+    use_live_db = st.toggle("로컬 DB 우선 조회 (Stage 3)", value=True)
+    enable_external_fallback = st.toggle("외부 Fallback 허용 (Yahoo/FRED/KPX/RSS)", value=True)
     demo_trigger = st.toggle("시연용 트리거 활성화 (demo_trigger)", value=False)
-    prefer_llm_monitor = st.checkbox("Track A도 LLM 모니터링 우선 사용", value=False)
+    news_lookback_days = st.number_input("뉴스 조회 기간 (일)", min_value=1, max_value=90, value=7, step=1)
 
     with st.expander("컨센서스 게이트 설정 (Stage 1B)", expanded=False):
         active_window_days = st.number_input("활성 증권사 기준 창 (일)", min_value=30, max_value=365, value=90, step=10)
@@ -192,13 +202,68 @@ with st.sidebar:
         min_agreeing_brokers = st.number_input("최소 동의 증권사 수", min_value=1, max_value=10, value=3, step=1)
 
 
-tab_spec, tab_status, tab_alerts = st.tabs(
+tab_briefing, tab_spec, tab_status, tab_alerts = st.tabs(
     [
+        "0. 데일리 브리핑 리포트 (Stage 4)",
         "1. 2계층 Spec MD · 컨센서스 · 편집",
         "2. 최종 룰 실시간 상태판 & 보완",
         "3. 통합 알림 이력 & DB 백로그",
     ]
 )
+
+# ===========================================================================
+# TAB 0: Stage 4 데일리 투자 아이디어 브리핑 뷰어 & 즉시 발행
+# ===========================================================================
+with tab_briefing:
+    st.subheader("Stage 4 — 데일리 투자 아이디어 브리핑")
+    b_c1, b_c2 = st.columns([2, 3])
+    if b_c1.button("전체 종목 데일리 브리핑 즉시 생성 (모니터링 → 브리핑)", type="primary"):
+        with st.spinner("전 종목 모니터링 및 데일리 브리핑 생성 중..."):
+            try:
+                run_res = run_daily(
+                    as_of_date=as_of_str or date.today().isoformat(),
+                    research_dir=RESEARCH_DIR,
+                    specs_dir=SPECS_DIR,
+                    rules_dir=RULES_DIR,
+                    history_path=HISTORY_PATH,
+                    gaps_path=GAPS_PATH,
+                    runs_log_path=RUNS_LOG_PATH,
+                    reports_dir=REPORTS_DIR,
+                    skip_rule_update=True,
+                    use_llm_briefing=prefer_llm,
+                    use_live_db=use_live_db,
+                    demo_trigger=demo_trigger,
+                    enable_external_fallback=enable_external_fallback,
+                    news_lookback_days=int(news_lookback_days),
+                )
+                if run_res.briefing_html_path:
+                    st.success(f"브리핑 생성 완료: `{run_res.briefing_html_path}`")
+                    st.rerun()
+                else:
+                    st.warning("생성된 브리핑 대상 종목이 없습니다.")
+            except Exception as exc:
+                st.error(f"데일리 브리핑 생성 실패: {exc}")
+
+    html_files = sorted(REPORTS_DIR.glob("*.html"), reverse=True) if REPORTS_DIR.exists() else []
+    if not html_files:
+        st.info(
+            "생성된 데일리 브리핑이 없습니다. 상단 버튼을 누르거나 "
+            "`uv run python -m engine.run_daily --monitor-only`를 실행하세요."
+        )
+    else:
+        selected_report = b_c2.selectbox(
+            "열람할 브리핑 날짜 선택",
+            options=html_files,
+            format_func=lambda p: p.stem,
+        )
+        html_content = selected_report.read_text(encoding="utf-8")
+        st.download_button(
+            label="HTML 브리핑 다운로드",
+            data=html_content,
+            file_name=selected_report.name,
+            mime="text/html",
+        )
+        components.html(html_content, height=920, scrolling=True)
 
 # ===========================================================================
 # TAB 1: 리서치 유입 -> brokers/*.md -> final.md 종합 & Diff -> 인라인 에디터 -> JSON 컴파일
@@ -405,7 +470,7 @@ with tab_status:
                     enable_external_fallback=enable_external_fallback,
                     gaps_path=GAPS_PATH,
                     as_of_date=date.fromisoformat(as_of_str) if as_of_str else None,
-                    prefer_llm=prefer_llm_monitor,
+                    news_lookback_days=int(news_lookback_days),
                 )
                 st.session_state[f"last_monitor_{ticker}"] = mon_res
             except Exception as exc:
@@ -455,8 +520,14 @@ with tab_status:
         )
         filtered_rules = [r for r in rules if r.status in status_filter]
 
-        catalog_by_provider: dict[str, list[str]] = {"market_mcp": [], "dart_mcp": [], "news_mcp": []}
-        for spec in SOURCE_CATALOG:
+        catalog_by_provider: dict[str, list[str]] = {
+            "market_mcp": [],
+            "public_data_mcp": [],
+            "dart_mcp": [],
+            "news_mcp": [],
+            "collector_agent": [],
+        }
+        for spec in LIVE_SOURCE_CATALOG:
             catalog_by_provider.setdefault(spec.provider, []).append(spec.query_key)
 
         for rule in filtered_rules:
@@ -605,7 +676,16 @@ with tab_status:
                     with st.form(key=f"form_source_{rule.hypothesis_id}"):
                         st.markdown("**데이터 출처 보완 (`final.md` `manual_lock=true` & `rules.json` 동시 동기화)**")
                         sc1, sc2 = st.columns(2)
-                        provider = sc1.selectbox("MCP Provider", options=["market_mcp", "dart_mcp", "news_mcp"])
+                        provider = sc1.selectbox(
+                            "Data Provider",
+                            options=[
+                                "market_mcp",
+                                "public_data_mcp",
+                                "dart_mcp",
+                                "news_mcp",
+                                "collector_agent",
+                            ],
+                        )
                         suggested_keys = catalog_by_provider.get(provider, [])
                         query_key_choice = sc2.selectbox(
                             "카탈로그 추천 query_key (또는 아래 직접 입력)",
@@ -650,6 +730,36 @@ with tab_status:
                                     st.rerun()
                                 except Exception as exc:
                                     st.error(f"출처 저장 실패: {exc}")
+
+                # 수동 관측치 입력 (collector_agent / 관측 캐시 수동 보완 -> source_type="manual")
+                if rule.source.get("provider") == "collector_agent":
+                    with st.form(key=f"form_manual_obs_{rule.hypothesis_id}"):
+                        st.markdown("**수동 관측치 입력 (`data/observations/{ticker}.jsonl` · `source_type=manual`)**")
+                        mc1, mc2, mc3 = st.columns(3)
+                        obs_val = mc1.number_input("관측 수치", value=0.0, step=0.1)
+                        obs_unit = mc2.text_input("단위", value=str(rule.condition.get("unit", "")))
+                        obs_period = mc3.text_input("기준 기간 (예: 2026-Q4)", value=(as_of_str or date.today().isoformat())[:7])
+                        obs_quote = st.text_input("근거 메모 / 출처 원문", value="운용역 수동 확인 입력")
+                        if st.form_submit_button("관측 캐시에 수동 저장"):
+                            ref_as_of = (as_of_str or date.today().isoformat())[:10]
+                            qkey = str(rule.source.get("query_key") or rule.hypothesis_id)
+                            obs = MetricObservation(
+                                metric_key=qkey,
+                                ticker=ticker,
+                                period=obs_period.strip() or ref_as_of,
+                                as_of=ref_as_of,
+                                value=float(obs_val),
+                                unit=obs_unit.strip(),
+                                value_type="actual",
+                                source_type="manual",
+                                source_ref="manual:streamlit_ui",
+                                evidence_quote=obs_quote.strip() or "운용역 수동 입력",
+                                refresh_cycle="quarterly",
+                                next_refresh_at=compute_next_refresh_at(ref_as_of, "quarterly"),
+                            )
+                            record_observation(obs, observations_dir=OBSERVATIONS_DIR)
+                            st.success(f"수동 관측치 저장 완료 ({qkey}={obs_val} {obs_unit})")
+                            st.rerun()
 
 
 # ===========================================================================

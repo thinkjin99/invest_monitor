@@ -12,6 +12,7 @@ from typing import Any
 from fastmcp import FastMCP
 
 from engine.catalog import lookup_source_spec
+from mcp_servers.demo_fixtures import get_demo_public_metric
 from mcp_servers.external_fetcher import fetch_kpx_smp_land
 
 logger = logging.getLogger("hr_ax_monitor.public_data_mcp")
@@ -27,8 +28,17 @@ def query_public_metric(
     query_key: str,
     as_of_date: str | None = None,
     enable_external_fallback: bool = True,
+    demo_trigger: bool = False,
+    use_live_db: bool = True,
 ) -> dict[str, Any]:
     """Read-only Korean public data metric lookup."""
+    if demo_trigger or not use_live_db:
+        return get_demo_public_metric(
+            query_key,
+            demo_trigger=demo_trigger,
+            as_of_date=as_of_date,
+        )
+
     spec = lookup_source_spec("public_data_mcp", query_key)
     if spec is None:
         return {

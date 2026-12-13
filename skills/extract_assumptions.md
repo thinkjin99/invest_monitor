@@ -72,8 +72,9 @@ description: 리서치 보고서(텍스트/차트/표 이미지)에서 핵심 �
   4. **최신 관점 대체(Supersede) 및 만료 퇴출(Prune)**:
      - 같은 증권사의 과거 리포트에서 제시한 구형 가정·시나리오는 최신 리포트 기준으로 덮어쓴다.
      - 이미 발표된 과거 분기 실적(`4Q25`, `1Q26`, `2Q26`, `3Q26` 확정치 등), 지나간 월간 이벤트, `deadline < as_of_date`인 항목은 반환 목록에서 제거한다.
-  5. **알람 방향(`polarity` ↔ `operator`) 정합성 & 네이밍**:
+  5. **알람 방향(`polarity` ↔ `operator`) 정합성, `FLOOR` vs `TARGET` 구분 & 네이밍**:
      - 가격·환율·판매량·가동률 유지 가정은 정상 상태에서 매일 알람이 울리지 않도록 **가정 훼손 이탈 조건(`polarity="BAD"`, 하방 이탈 `<` 또는 `<=`)**으로 작성하고, 원가·비용·부담 상한은 **상방 이탈(`polarity="BAD"`, `>` 또는 `>=`)**으로 작성한다.
+     - **즉시형 방어선(`FLOOR`, 기본값) vs 미래 목표·램프업(`TARGET`) 구분**: 신규 공장 상업가동 초기 가동률이나 중장기 증설 목표처럼 `deadline`(예: 2027년 말)까지 점진적으로 도달해야 하는 미래 목표치는 `condition.target_type="TARGET"`으로 명시해 현재 초기 수치가 매일 즉시 이탈로 오탐되지 않도록 한다.
      - **`monitoring_method`와 `condition.operator` 일치 필수**: 설명에 "미만/하회/하락/미달"이라고 적었으면 `operator`는 반드시 `<` 또는 `<=`여야 하며, "이상/초과/상승"이라고 적었으면 `>` 또는 `>=`여야 한다.
      - `hypothesis_id`에는 증권사명이나 일련번호(`hana_01`, `samsung_02`)를 넣지 말고 **의미 기반 영문 스네이크 케이스**(예: `posco_marcellus_henry_hub_floor`, `posco_wti_4m_lag_floor`, `posco_cpo_price_floor`, `posco_palm_refinery_utilization`, `posco_senex_annual_production`, `posco_gwangyang_lng_terminal_expansion`, `posco_indonesia_b50_policy`)로 작성한다.
   6. 각 가설의 `source_date`에 해당 가설을 뒷받침하거나 최신화한 리포트의 발간일(`YYYY-MM-DD`)을 정확히 기입한다. 원문에 직접 언급되지 않은 규제명(예: `ADGSM`)을 카탈로그에서 역유추해 붙이지 않는다.

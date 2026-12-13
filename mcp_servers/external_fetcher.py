@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import email.utils
 import json
 import logging
 import os
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
 from mcp_servers.db_readonly import shift_months
@@ -14,6 +17,12 @@ from mcp_servers.db_readonly import shift_months
 logger = logging.getLogger("hr_ax_monitor.external_fetcher")
 
 HttpGetFn = Callable[[str], bytes]
+SleepFn = Callable[[float], None]
+
+_RSS_MIN_INTERVAL_SEC = 1.2
+_RSS_MAX_RETRIES = 3
+_RSS_BASE_BACKOFF_SEC = 2.0
+_RSS_LAST_CALL_MONOTONIC = 0.0
 
 
 def _default_http_get(url: str, timeout: int = 15) -> bytes:
@@ -83,7 +92,8 @@ def fetch_yahoo_macro(
         }
 
     if points:
-        latest_dt, latest_val = points[-1]
+        eligible = [(dt, val) for dt, val in points if dt <= ref_date]
+        latest_dt, latest_val = eligible[-1] if eligible else points[-1]
         return {
             "value": round(latest_val, 4),
             "unit": unit,
@@ -274,15 +284,60 @@ _GENERIC_NEWS_STOPWORDS = frozenset(
 )
 
 
+def _is_retryable_rss_error(exc: Exception) -> tuple[bool, float | None]:
+    if isinstance(exc, urllib.error.HTTPError) and exc.code in {429, 503}:
+        retry_after = exc.headers.get("Retry-After") if exc.headers else None
+        if retry_after:
+            try:
+                return True, max(0.5, min(float(retry_after), 30.0))
+            except ValueError:
+                pass
+        return True, None
+    msg = str(exc)
+    if "429" in msg or "Too Many Requests" in msg or "503" in msg:
+        return True, None
+    return False, None
+
+
 def _fetch_rss_articles(
     query_str: str,
     *,
     max_items: int,
     getter: HttpGetFn,
+    use_pacing: bool = False,
+    max_retries: int = _RSS_MAX_RETRIES,
+    base_backoff_sec: float = _RSS_BASE_BACKOFF_SEC,
+    sleep_fn: SleepFn = time.sleep,
 ) -> list[dict[str, Any]]:
+    global _RSS_LAST_CALL_MONOTONIC
     encoded_q = urllib.parse.quote(query_str)
     url = f"https://news.google.com/rss/search?q={encoded_q}&hl=ko&gl=KR&ceid=KR:ko"
-    raw_xml = getter(url)
+
+    raw_xml: bytes | None = None
+    for attempt in range(max(1, max_retries + 1)):
+        if use_pacing:
+            elapsed = time.monotonic() - _RSS_LAST_CALL_MONOTONIC
+            if _RSS_LAST_CALL_MONOTONIC > 0 and elapsed < _RSS_MIN_INTERVAL_SEC:
+                sleep_fn(_RSS_MIN_INTERVAL_SEC - elapsed)
+            _RSS_LAST_CALL_MONOTONIC = time.monotonic()
+        try:
+            raw_xml = getter(url)
+            break
+        except Exception as exc:
+            retryable, retry_after = _is_retryable_rss_error(exc)
+            if not retryable or attempt >= max_retries:
+                raise
+            delay = retry_after if retry_after is not None else min(base_backoff_sec * (2**attempt), 20.0)
+            logger.warning(
+                "Google News RSS transient error (attempt %d/%d, retry in %.1fs): %s",
+                attempt + 1,
+                max_retries,
+                delay,
+                exc,
+            )
+            sleep_fn(delay)
+
+    assert raw_xml is not None
     root = ET.fromstring(raw_xml)
     articles: list[dict[str, Any]] = []
     for item in root.findall("./channel/item")[:max_items]:
@@ -306,14 +361,61 @@ def _format_rss_or_clause(keywords: list[str]) -> str:
     return " OR ".join(f'"{k}"' if " " in k else k for k in keywords[:4])
 
 
+def _parse_article_pub_date(raw: str) -> date | None:
+    """RFC 2822 (RSS pubDate) 또는 ISO-8601 문자열에서 날짜(date)를 파싱한다."""
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        dt = email.utils.parsedate_to_datetime(text)
+        if dt is not None:
+            return dt.date()
+    except (TypeError, ValueError):
+        pass
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def _filter_articles_by_lookback(
+    articles: list[dict[str, Any]],
+    *,
+    as_of_date: str | date | None,
+    lookback_days: int,
+) -> list[dict[str, Any]]:
+    """as_of_date가 지정된 경우 최근 lookback_days 이내 기사만 남긴다 (옛날 기사 반복 노출 및 미래 누수 방지)."""
+    if as_of_date is None or lookback_days <= 0:
+        return articles
+    ref_date = _parse_ref_date(as_of_date)
+    cutoff = ref_date - timedelta(days=lookback_days)
+    filtered: list[dict[str, Any]] = []
+    for art in articles:
+        pub_dt = _parse_article_pub_date(str(art.get("published_at") or ""))
+        if pub_dt is None:
+            filtered.append(art)
+            continue
+        if cutoff <= pub_dt <= ref_date:
+            filtered.append(art)
+    return filtered
+
+
 def fetch_google_news_rss(
     keywords: list[str],
     *,
     company_name: str | None = None,
+    as_of_date: str | date | None = None,
+    lookback_days: int = 7,
     max_items: int = 10,
     http_get: HttpGetFn | None = None,
+    sleep_fn: SleepFn = time.sleep,
 ) -> dict[str, Any]:
-    """Google News RSS에서 키워드(및 종목명 앵커) 관련 최신 뉴스를 직접 조회한다."""
+    """Google News RSS에서 키워드(및 종목명 앵커) 관련 최신 뉴스를 직접 조회한다.
+
+    as_of_date가 전달되면 최근 lookback_days(기본 7일) 이내 기사만 반환해
+    수주~수개월 전 옛날 기사가 데일리 브리핑에 반복 노출되는 문제를 차단한다.
+    """
+    use_pacing = http_get is None
     getter = http_get or _default_http_get
     clean_kws = [k.strip() for k in keywords if k and k.strip()]
     if not clean_kws:
@@ -321,12 +423,14 @@ def fetch_google_news_rss(
 
     specific_kws = [k for k in clean_kws if k.lower() not in _GENERIC_NEWS_STOPWORDS]
     anchor = (company_name or "").strip()
+    when_suffix = f" when:{int(lookback_days)}d" if (as_of_date is not None and lookback_days > 0) else ""
 
     articles: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
 
     def _merge(items: list[dict[str, Any]]) -> None:
-        for art in items:
+        fresh = _filter_articles_by_lookback(items, as_of_date=as_of_date, lookback_days=lookback_days)
+        for art in fresh:
             key = str(art.get("article_id") or art.get("title") or "")
             if key and key not in seen_ids:
                 seen_ids.add(key)
@@ -334,19 +438,47 @@ def fetch_google_news_rss(
 
     if anchor:
         anchored_clause = _format_rss_or_clause(specific_kws or clean_kws)
-        anchored_query = f'"{anchor}" ({anchored_clause})'
-        _merge(_fetch_rss_articles(anchored_query, max_items=max_items, getter=getter))
+        anchored_query = f'"{anchor}" ({anchored_clause}){when_suffix}'
+        _merge(
+            _fetch_rss_articles(
+                anchored_query,
+                max_items=max_items * 2,
+                getter=getter,
+                use_pacing=use_pacing,
+                sleep_fn=sleep_fn,
+            )
+        )
         # 종목명 결합 검색 결과가 적고 정책/고유명사 키워드가 있으면 보조 검색 병합
         if len(articles) < 3 and specific_kws:
-            macro_query = _format_rss_or_clause(specific_kws)
-            _merge(_fetch_rss_articles(macro_query, max_items=max_items, getter=getter))
+            macro_query = f"{_format_rss_or_clause(specific_kws)}{when_suffix}"
+            try:
+                _merge(
+                    _fetch_rss_articles(
+                        macro_query,
+                        max_items=max_items * 2,
+                        getter=getter,
+                        use_pacing=use_pacing,
+                        sleep_fn=sleep_fn,
+                    )
+                )
+            except Exception as exc:
+                logger.warning("Secondary Google News RSS query failed (keeping primary results): %s", exc)
     else:
-        query_str = _format_rss_or_clause(specific_kws or clean_kws)
-        _merge(_fetch_rss_articles(query_str, max_items=max_items, getter=getter))
+        query_str = f"{_format_rss_or_clause(specific_kws or clean_kws)}{when_suffix}"
+        _merge(
+            _fetch_rss_articles(
+                query_str,
+                max_items=max_items * 2,
+                getter=getter,
+                use_pacing=use_pacing,
+                sleep_fn=sleep_fn,
+            )
+        )
 
     return {
         "articles": articles[:max_items],
         "external_source": "google_news_rss",
+        "lookback_days": lookback_days if as_of_date is not None else None,
     }
 
 

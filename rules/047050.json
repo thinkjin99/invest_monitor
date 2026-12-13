@@ -1,0 +1,466 @@
+[
+  {
+    "hypothesis_id": "posco_marcellus_henry_hub_floor",
+    "ticker": "047050",
+    "segment": "에너지 (E&P / 트레이딩가치사슬)",
+    "type": "asset",
+    "name": "미국 Marcellus 가스전 실적 기여를 위한 Henry Hub 천연가스 선물 가격 하한",
+    "asset_name": "미국 Henry Hub 천연가스 선물",
+    "monitoring_context": "미국 Marcellus 셰일가스 광구 인수 이후 생산가스 판매 수익성 및 LNG 트레이딩 헤지 효과를 확보하기 위해 Henry Hub 천연가스 선물 가격이 손익분기 하단 수준 이상을 유지해야 하며, 하회 시 E&P 이익 기여도가 훼손될 위험이 있음.",
+    "monitoring_method": "market_mcp의 natural_gas_futures를 통해 미국 Henry Hub 천연가스 선물 가격을 조회하여 하한 기준 미만으로 하락하는지 모니터링 (활성 증권사 중앙값 기준: < 3.5 USD/MMBtu)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 3.5,
+      "unit": "USD/MMBtu"
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "natural_gas_futures"
+    },
+    "deadline": "2027-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "미국 Marcellus 가스전의 실적 기여 본격화 과정에서 Henry Hub 천연가스 가격이 손익분기 하단 미만으로 하락할 경우 가스전 투자 수익성 및 에너지 부문 영업이익이 훼손될 위험이 있음.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DB증권(2026-12-03)",
+      "메리츠증권(2026-11-02)",
+      "미래에셋증권(2026-11-03)",
+      "상상인증권(2026-10-01)",
+      "키움증권(2026-11-03)"
+    ],
+    "consensus_count": 5,
+    "active_broker_count": 14,
+    "broker_values": [
+      2.0,
+      3.5,
+      3.5,
+      3.5
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "posco_north_america_upstream_acquisition",
+    "ticker": "047050",
+    "segment": "에너지 (E&P)",
+    "type": "news",
+    "name": "북미 Marcellus 셰일가스 자산 인수 연내 거래 종결 및 M&A 이행",
+    "asset_name": "북미 Marcellus 셰일가스 자산 인수 계약",
+    "monitoring_context": "북미 Appalachian(Marcellus) 셰일가스 상류자산 인수가 예정대로 거래 종결(Closing)되어 2027년 이후 본격적인 영업이익 기여와 LNG 밸류체인 확장을 이끌어야 하며, 종결 지연 또는 무산 시 중장기 성장 모멘텀이 훼손됨.",
+    "monitoring_method": "news_mcp의 policy_news_search를 통해 포스코인터내셔널의 북미 Marcellus/Appalachian 셰일가스 자산 인수 거래종결 지연, 협상 결렬 또는 무산 관련 뉴스 및 공시를 모니터링",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "Marcellus",
+        "Appalachian",
+        "Chord Energy",
+        "마셀러스",
+        "셰일가스",
+        "거래종결",
+        "Closing",
+        "인수 지연"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "policy_news_search"
+    },
+    "deadline": "2026-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "북미 마셀러스 셰일 가스전 인수는 최종 거래종결을 통해 2027년 이후 본격 영업이익 기여가 기대되는 핵심 E&P 성장 드라이버이며 지연 또는 무산 시 모멘텀이 훼손됨.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "iM증권(2026-09-21)",
+      "다올투자증권(2026-11-03)",
+      "삼성증권(2026-11-03)",
+      "유안타증권(2026-11-03)",
+      "유진투자증권(2026-11-03)",
+      "키움증권(2026-11-03)",
+      "흥국증권(2026-11-03)"
+    ],
+    "consensus_count": 7,
+    "active_broker_count": 14,
+    "broker_values": [],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "posco_wti_crude_oil_price_floor",
+    "ticker": "047050",
+    "segment": "에너지 (E&P)",
+    "type": "asset",
+    "name": "WTI 및 국제 유가 변동성 연동 E&P 가스전 ASP 하한 유지",
+    "asset_name": "국제 유가 (EIA WTI 현물 및 두바이유)",
+    "monitoring_context": "미얀마 가스전 및 호주 세넥스(Senex) 가스전의 판매단가(ASP)는 국제 유가(WTI·두바이유)에 시차를 두고 연동되는 구조이므로, 국제 유가 이동평균 및 현물 가격이 하한 기준 아래로 하락할 경우 E&P 사업부 수익성이 훼손됨.",
+    "monitoring_method": "market_mcp의 eia_wti_monthly_avg에서 최근 12개월 이동평균 및 시차(4~12개월) 연동 WTI 유가 추이를 조회하여 하방 이탈 여부를 모니터링",
+    "execution_mode": "AGENT",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {},
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "eia_wti_monthly_avg"
+    },
+    "deadline": "2027-06-30",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "미얀마 및 SENEX 등 주요 가스 E&P 판매가격은 국제 유가에 시차를 두고 연동되므로 유가 하락 시 가스전 ASP 및 E&P 수익성이 훼손됨.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "IBK투자증권(2026-11-03)",
+      "iM증권(2026-09-21)",
+      "메리츠증권(2026-11-02)",
+      "삼성증권(2026-11-03)",
+      "유안타증권(2026-11-03)",
+      "키움증권(2026-11-03)",
+      "하나증권(2026-11-03)",
+      "흥국증권(2026-11-03)"
+    ],
+    "consensus_count": 8,
+    "active_broker_count": 14,
+    "broker_values": [
+      70.0,
+      70.0,
+      70.0,
+      85.6,
+      87.0
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "posco_senex_gas_volume_expansion",
+    "ticker": "047050",
+    "segment": "에너지 (E&P / 호주 세넥스)",
+    "type": "fundamental",
+    "name": "호주 세넥스(Senex) 가스전 3배 증산 및 판매량 확대",
+    "asset_name": "호주 세넥스(Senex) 가스전 생산/판매량",
+    "monitoring_context": "호주 세넥스(Senex) 가스전의 3배 증산 체제 안착과 램프업 가속화를 통한 천연가스 생산·판매량 확대가 에너지 E&P 부문 이익 성장을 견인하는 핵심 물량(Q) 드라이버이며, 증산 차질 또는 목표 물량 미달 시 실적 성장세가 둔화됨.",
+    "monitoring_method": "news_mcp의 policy_news_search 및 분기 공시·IR 자료를 통해 호주 세넥스(Senex) 가스전의 증산 차질, 생산량·판매물량 목표 미달 관련 이벤트를 모니터링",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "세넥스",
+        "Senex",
+        "가스전",
+        "증산",
+        "판매량",
+        "램프업",
+        "생산 차질"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "policy_news_search"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "호주 세넥스 가스전의 3배 증산 효과와 판매물량 확대가 에너지 E&P 사업부 이익 성장의 핵심 선행 드라이버임.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DB증권(2026-12-03)",
+      "IBK투자증권(2026-11-03)",
+      "다올투자증권(2026-11-03)",
+      "미래에셋증권(2026-11-03)",
+      "삼성증권(2026-11-03)",
+      "상상인증권(2026-10-01)",
+      "신한투자증권(2026-11-03)",
+      "유진투자증권(2026-11-03)",
+      "키움증권(2026-11-03)",
+      "하나증권(2026-11-03)"
+    ],
+    "consensus_count": 10,
+    "active_broker_count": 14,
+    "broker_values": [
+      143.0
+    ],
+    "manual_lock": true
+  },
+  {
+    "hypothesis_id": "posco_gwangyang_lng_terminal_and_cheniere_contract",
+    "ticker": "047050",
+    "segment": "에너지 (LNG / 미드스트림)",
+    "type": "news",
+    "name": "광양 제2 LNG 터미널 준공 및 북미 셰니어 장기계약 카고 도입",
+    "asset_name": "광양 LNG 터미널 저장용량 및 셰니어 LNG 도입",
+    "monitoring_context": "광양 제2 LNG 터미널 준공(저장용량 133만kl 확대) 및 미국 셰니에르(Cheniere) 연간 40만톤 장기계약 첫 카고 도입이 LNG 미드스트림 저장·트레이딩 수익 확대의 핵심 분기점이며, 준공 지연 또는 도입 차질 시 실적 성장 동력이 약화됨.",
+    "monitoring_method": "news_mcp의 policy_news_search를 통해 광양 제2 LNG 터미널 준공 지연, 가동 차질 및 Cheniere LNG 장기계약 카고 도입 이상 관련 뉴스와 공시를 모니터링",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "광양 터미널",
+        "광양 제2 LNG 터미널",
+        "셰니어",
+        "셰니에르",
+        "Cheniere",
+        "LNG 카고",
+        "미드스트림",
+        "준공 지연"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "policy_news_search"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "광양 제2 LNG 터미널 준공과 북미 셰니에르 장기계약 물량 도입이 맞물려 LNG 밸류체인 연계 수익 창출이 본격화됨.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DB증권(2026-12-03)",
+      "iM증권(2026-09-21)",
+      "다올투자증권(2026-11-03)",
+      "메리츠증권(2026-11-02)",
+      "미래에셋증권(2026-11-03)",
+      "상상인증권(2026-10-01)",
+      "유안타증권(2026-11-03)",
+      "유진투자증권(2026-11-03)",
+      "흥국증권(2026-11-03)"
+    ],
+    "consensus_count": 9,
+    "active_broker_count": 14,
+    "broker_values": [
+      133.0
+    ],
+    "manual_lock": false
+  },
+  {
+    "hypothesis_id": "posco_indonesia_palm_volume_and_capacity",
+    "ticker": "047050",
+    "segment": "소재바이오 (인니 팜)",
+    "type": "fundamental",
+    "name": "인도네시아 팜 사업 CPO 생산·판매량 확대 및 생산능력 유지",
+    "asset_name": "인도네시아 PT.PAR/PT.BIA 팜 농장 CPO 생산량 및 생산능력",
+    "monitoring_context": "PT.PAR 인수를 통한 합산 CPO 연간 생산능력 60만톤 체제 구축 및 엘니뇨 기상 리스크를 극복한 연간 CPO 판매량 유지가 식량소재·팜 사업부 외형 및 이익 방어의 핵심 물량(Q) 드라이버임.",
+    "monitoring_method": "specs/포스코인터내셔널/sources.md 수집 지침에 따라 collector_agent가 PT.BIA·PT.PAR 합산 CPO 생산능력/판매량을 추적해 기준치 미만 하락 여부를 모니터링 (활성 증권사 중앙값 기준: < 57.5 만톤)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 57.5,
+      "unit": "만톤"
+    },
+    "source": {
+      "provider": "collector_agent",
+      "query_key": "posco_indonesia_palm_volume_and_capacity"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "PT.BIA 및 PT.PAR 시너지로 합산 CPO 생산능력 연 60만톤 체제를 구축했으며 연간 CPO 생산·판매량 유지가 팜 사업 중장기 증익의 필수 요건임.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "삼성증권(2026-11-03)",
+      "신한투자증권(2026-11-30)",
+      "유안타증권(2026-12-08)",
+      "유진투자증권(2026-11-03)",
+      "키움증권(2026-11-03)",
+      "하나증권(2026-11-30)",
+      "흥국증권(2026-11-03)"
+    ],
+    "consensus_count": 7,
+    "active_broker_count": 14,
+    "broker_values": [
+      55.0,
+      60.0
+    ],
+    "manual_lock": true
+  },
+  {
+    "hypothesis_id": "posco_palm_refinery_utilization",
+    "ticker": "047050",
+    "segment": "소재바이오 (인니 팜 / 정제)",
+    "type": "fundamental",
+    "name": "인도네시아 팜유 정제공장(PT.ARC) 상업가동 및 가동률 90% 달성",
+    "asset_name": "인도네시아 PT.ARC 발릭파판 팜유 정제공장 가동률 (%)",
+    "monitoring_context": "GS칼텍스와 합작 투자한 연 50만톤 규모 발릭파판 팜유 정제공장(PT.ARC)의 상업생산 안착 및 2027년 목표 가동률(82.5%~90%) 달성은 팜 다운스트림 가공 마진 창출과 고정비 절감의 핵심 선행 드라이버임.",
+    "monitoring_method": "specs/포스코인터내셔널/sources.md 수집 지침에 따라 collector_agent가 PT.ARC 팜유 정제공장 확정 가동률(%)을 추적해 2027년 목표(90%) 대비 진척률·램프업 역행 및 기한 도달 시 미달 여부를 모니터링 (목표 기준: < 90.0 %)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 90.0,
+      "unit": "%",
+      "target_type": "TARGET"
+    },
+    "source": {
+      "provider": "collector_agent",
+      "query_key": "posco_palm_refinery_utilization"
+    },
+    "deadline": "2027-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "연 50만톤 규모 PT.ARC 정제공장 가동률이 2027년 목표치인 90%에 미달할 경우 정제 가공 마진 창출 및 추가 영업이익 확보 가이던스가 훼손될 위험이 있음.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "DB증권(2026-12-03)",
+      "IBK투자증권(2026-12-02)",
+      "다올투자증권(2026-11-30)",
+      "미래에셋증권(2026-11-30)",
+      "신한투자증권(2026-11-30)",
+      "유안타증권(2026-12-08)"
+    ],
+    "consensus_count": 6,
+    "active_broker_count": 14,
+    "broker_values": [
+      60.0,
+      82.5,
+      90.0,
+      90.0,
+      90.0
+    ],
+    "manual_lock": true
+  },
+  {
+    "hypothesis_id": "posco_smp_electricity_price_floor",
+    "ticker": "047050",
+    "segment": "에너지 (발전)",
+    "type": "fundamental",
+    "name": "인천 LNG 복합발전 수익성 지지 계통한계가격(SMP) 하단 유지",
+    "asset_name": "한국전력 계통한계가격 (SMP)",
+    "monitoring_context": "인천 LNG 복합발전 사업은 원전·석탄 비중 확대에 따른 이용률 변동성 속에서도 계통한계가격(SMP) 수준이 발전 마진과 영업이익을 결정하므로, SMP가 하한선 미만으로 급락할 경우 발전 부문 수익성이 훼손됨.",
+    "monitoring_method": "public_data_mcp의 kpx_smp_land를 통해 전력거래소(KPX) 육지 계통한계가격(SMP) 평균을 조회하여 하한 기준 미만으로 하락하는지 모니터링 (활성 증권사 중앙값 기준: < 120.0 원/kWh)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "MEDIUM",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 120.0,
+      "unit": "원/kWh"
+    },
+    "source": {
+      "provider": "public_data_mcp",
+      "query_key": "kpx_smp_land"
+    },
+    "deadline": "2027-03-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "발전 이용률 하락 국면에서도 계통한계가격(SMP) 하단이 유지되어야 발전 사업부 수익성 상쇄 및 실적 방어가 가능함.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "iM증권(2026-09-21)",
+      "다올투자증권(2026-11-03)",
+      "메리츠증권(2026-11-02)",
+      "삼성증권(2026-11-03)",
+      "상상인증권(2026-10-01)",
+      "유안타증권(2026-11-03)",
+      "유진투자증권(2026-11-03)",
+      "키움증권(2026-11-03)",
+      "하나증권(2026-11-03)"
+    ],
+    "consensus_count": 9,
+    "active_broker_count": 14,
+    "broker_values": [
+      110.0,
+      120.0,
+      126.0
+    ],
+    "manual_lock": true
+  },
+  {
+    "hypothesis_id": "posco_palm_cpo_price_floor",
+    "ticker": "047050",
+    "segment": "소재바이오 (인니 팜)",
+    "type": "fundamental",
+    "name": "인도네시아 팜 CPO 판가 하단 유지",
+    "asset_name": "국제 CPO(팜유) 가격 및 인니팜 실현 판가",
+    "monitoring_context": "국제 CPO(팜유) 가격 및 실현 판매단가는 인도네시아 팜 사업부 매출과 영업이익 민감도를 직접 결정하는 핵심 가격(P) 지표로, 기준 가격 하회 시 팜 사업 수익성 체력이 훼손됨.",
+    "monitoring_method": "market_mcp의 cpo_palm_oil_price(IMF/FRED PPOILUSDM)를 통해 국제 팜유(CPO) 시장 가격 추이를 추적하여 하한 기준 미만으로 하락하는지 모니터링 (활성 증권사 중앙값 기준: < 1050.0 USD/ton)",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "NUMERIC",
+      "operator": "<",
+      "target_value": 1050.0,
+      "unit": "USD/ton"
+    },
+    "source": {
+      "provider": "market_mcp",
+      "query_key": "cpo_palm_oil_price"
+    },
+    "deadline": "2027-12-31",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "CPO 가격은 인니팜 사업 전체 영업이익과 실적 체력을 결정하는 핵심 P 지표이며 기준 하한선 이탈 시 팜 수익성이 훼손됨.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "미래에셋증권(2026-11-30)",
+      "상상인증권(2026-10-01)",
+      "신한투자증권(2026-11-30)",
+      "유안타증권(2026-12-08)"
+    ],
+    "consensus_count": 4,
+    "active_broker_count": 14,
+    "broker_values": [
+      900.0,
+      1200.0
+    ],
+    "manual_lock": true
+  },
+  {
+    "hypothesis_id": "posco_indonesia_b50_policy",
+    "ticker": "047050",
+    "segment": "소재바이오 (인니 팜 / 정책)",
+    "type": "news",
+    "name": "인도네시아 B50 바이오디젤 의무 혼합 정책 및 수출부과금 변동",
+    "asset_name": "인도네시아 B50 바이오디젤 의무 혼합 및 팜유 수출 정책",
+    "monitoring_context": "인도네시아 정부의 B50 바이오디젤 의무 혼합 시행은 팜유 내수 소비를 확대해 CPO 가격 하단을 지지하는 핵심 정책 동인이며, 정책 시행 지연·철회 또는 CPO 수출부과금·DMO 규제 급변 시 팜 사업 수익성에 부정적 영향을 미침.",
+    "monitoring_method": "news_mcp의 policy_news_search를 통해 인도네시아 B50 바이오디젤 의무 혼합 지연·철회, CPO 수출부과금 및 DMO 규제 변경 관련 정책 뉴스를 모니터링",
+    "execution_mode": "DETERMINISTIC",
+    "polarity": "BAD",
+    "severity": "HIGH",
+    "condition": {
+      "eval_mode": "EVENT",
+      "keywords": [
+        "B50",
+        "바이오디젤",
+        "인도네시아",
+        "CPO 수출부담금",
+        "수출부과율",
+        "DMO",
+        "의무 혼합",
+        "철회"
+      ]
+    },
+    "source": {
+      "provider": "news_mcp",
+      "query_key": "policy_news_search"
+    },
+    "deadline": "2027-06-30",
+    "status": "AUTO_MONITOR",
+    "evidence_quote": "인도네시아 B50 바이오디젤 의무 혼합 정책은 내수 팜유 소비를 확대시켜 CPO 가격 하단을 지지하는 핵심 수요 드라이버이며 지연·철회 시 부정적 영향이 발생함.",
+    "source_broker": "",
+    "source_date": "",
+    "source_brokers": [
+      "IBK투자증권(2026-12-02)",
+      "다올투자증권(2026-11-30)",
+      "미래에셋증권(2026-11-30)",
+      "신한투자증권(2026-11-30)",
+      "하나증권(2026-11-30)"
+    ],
+    "consensus_count": 5,
+    "active_broker_count": 14,
+    "broker_values": [],
+    "manual_lock": false
+  }
+]

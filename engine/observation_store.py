@@ -116,6 +116,7 @@ class ObservationLookupResult:
     staleness_days: int
     is_stale: bool
     is_refresh_due: bool
+    previous_observation: MetricObservation | None = None
 
 
 @dataclass(frozen=True)
@@ -197,6 +198,17 @@ def get_latest_observation(
 
     # as_of 기준 최신(동일 as_of이면 가장 마지막에 기록된 항목) 선택
     latest = max(records, key=lambda r: (r.as_of[:10], r.recorded_at))
+    latest_key = (latest.as_of[:10], latest.period.strip())
+    prior_candidates = [
+        r
+        for r in records
+        if (r.as_of[:10], r.period.strip()) != latest_key and r.as_of[:10] <= latest.as_of[:10]
+    ]
+    previous_obs = (
+        max(prior_candidates, key=lambda r: (r.as_of[:10], r.recorded_at))
+        if prior_candidates
+        else None
+    )
     ref = _parse_iso_date(as_of_date)
     obs_date = _parse_iso_date(latest.as_of)
     staleness_days = max((ref - obs_date).days, 0)
@@ -219,6 +231,7 @@ def get_latest_observation(
         staleness_days=staleness_days,
         is_stale=is_stale,
         is_refresh_due=is_refresh_due,
+        previous_observation=previous_obs,
     )
 
 

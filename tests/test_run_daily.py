@@ -100,6 +100,8 @@ def test_run_daily_end_to_end_with_two_tickers_and_log(tmp_path: Path) -> None:
         history_path=history_path,
         gaps_path=gaps_path,
         runs_log_path=runs_log_path,
+        reports_dir=tmp_path / "reports",
+        use_llm_briefing=False,
         use_live_db=False,
         demo_trigger=True,
         extractor=fake_extractor,
@@ -150,6 +152,7 @@ def test_run_daily_isolates_single_ticker_error_and_cli_exit_code(tmp_path: Path
             "047050",
             "999999",
             "--monitor-only",
+            "--no-llm",
             "--no-live-db",
             "--demo-trigger",
             "--as-of-date",
@@ -166,6 +169,8 @@ def test_run_daily_isolates_single_ticker_error_and_cli_exit_code(tmp_path: Path
             str(gaps_path),
             "--runs-log-path",
             str(runs_log_path),
+            "--reports-dir",
+            str(tmp_path / "reports"),
         ]
     )
 

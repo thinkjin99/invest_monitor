@@ -765,6 +765,19 @@ def aggregate_clusters_deterministically(
             }
             if chosen_lag is not None:
                 cond_dict["lag_months"] = chosen_lag
+            tt_votes = [
+                str((by_broker[b][0].condition or {}).get("target_type", "FLOOR")).upper()
+                for b in agreeing_brokers
+                if (by_broker[b][0].condition or {}).get("eval_mode") == "NUMERIC"
+            ]
+            target_votes = sum(1 for v in tt_votes if v == "TARGET")
+            prev_tt = (
+                str((existing_rule.condition or {}).get("target_type", "FLOOR")).upper()
+                if existing_rule is not None
+                else "FLOOR"
+            )
+            if target_votes > len(tt_votes) / 2 or (prev_tt == "TARGET" and target_votes > 0):
+                cond_dict["target_type"] = "TARGET"
             method_str = _replace_numeric_in_method(method_str, None, median_val, chosen_unit, chosen_op)
             status = "AUTO_MONITOR" if has_source else "NO_SOURCE"
         elif merged_kws:
@@ -1007,6 +1020,12 @@ def compute_rule_diff(
                 changed_fields.append("condition.lag_months")
                 before_snap["lag_months"] = pcond.get("lag_months")
                 after_snap["lag_months"] = ncond.get("lag_months")
+            p_tt = str(pcond.get("target_type", "FLOOR")).upper()
+            n_tt = str(ncond.get("target_type", "FLOOR")).upper()
+            if p_tt != n_tt:
+                changed_fields.append("condition.target_type")
+                before_snap["target_type"] = p_tt
+                after_snap["target_type"] = n_tt
             pv_num = pcond.get("target_value")
             nv_num = ncond.get("target_value")
             if isinstance(pv_num, (int, float)) and isinstance(nv_num, (int, float)):
@@ -1077,6 +1096,7 @@ _CHANGE_FIELD_LABELS: dict[str, str] = {
     "condition.operator": "비교 방향",
     "condition.unit": "단위",
     "condition.lag_months": "시차(개월)",
+    "condition.target_type": "목표 유형",
     "condition.target_value": "임계치",
     "condition.keywords": "감시 키워드",
 }

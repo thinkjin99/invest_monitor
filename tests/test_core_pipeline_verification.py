@@ -16,7 +16,7 @@ from engine.storage import compute_alert_hash, load_rules, save_rules, send_aler
 from mcp_servers import market_mcp as market_mcp_mod
 from mcp_servers import news_mcp as news_mcp_mod
 from mcp_servers.db_readonly import (
-    DEFAULT_INVEST_WIKI_DB,
+    get_db_path,
     query_articles_from_db,
     query_latest_wti_from_db,
     query_macro_indicator_from_db,
@@ -570,7 +570,7 @@ def test_alert_dedup_ignores_minor_numeric_jitter_same_day(tmp_path: Path) -> No
 
 
 @pytest.mark.skipif(
-    not DEFAULT_INVEST_WIKI_DB.exists(),
+    get_db_path() is None,
     reason="invest_wiki local SQLite DB not present",
 )
 def test_live_db_wti_lag_returns_exact_august_monthly_average() -> None:
@@ -582,7 +582,7 @@ def test_live_db_wti_lag_returns_exact_august_monthly_average() -> None:
 
 
 @pytest.mark.skipif(
-    not DEFAULT_INVEST_WIKI_DB.exists(),
+    get_db_path() is None,
     reason="invest_wiki local SQLite DB not present",
 )
 def test_core_e2e_research_to_json_to_live_db_monitor(tmp_path: Path, monkeypatch) -> None:

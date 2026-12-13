@@ -7,18 +7,25 @@ Stage 1B(컨센서스 룰 변경)와 Stage 3(실데이터 모니터링·이벤�
 
 from __future__ import annotations
 
-import html
 import json
 import logging
 import os
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from engine.briefing_renderer import (
+    extract_record_links,
+    format_metric_summary,
+    render_daily_briefing_html,
+    render_daily_briefing_md,
+)
+from engine.catalog import resolve_cadence
 from engine.llm_retry import get_gemini_api_key
+from engine.monitor_and_compare import extract_event_item_id
 from engine.prompts import compose_agent_prompt
 from engine.schemas import AlertPayload, ImpactDirection, RuleEvaluationRecord
 
@@ -27,23 +34,16 @@ logger = logging.getLogger("hr_ax_monitor.daily_briefing")
 DEFAULT_BRIEFING_ROLE_PATH = Path("roles/briefing_agent.md")
 DEFAULT_BRIEFING_SKILL_PATH = Path("skills/compose_daily_briefing.md")
 DEFAULT_DAILY_REPORTS_DIR = Path("reports/daily")
+DEFAULT_SEEN_EVENT_RETENTION_DAYS = 14
 
-BriefingBadge = Literal["TRIGGERED", "RULE_CHANGE", "WATCH", "NEEDS_CHECK"]
+BriefingBadge = Literal["TRIGGERED", "RULE_CHANGE", "WATCH", "UPDATED", "NEEDS_CHECK"]
 
 _BADGE_PRIORITY: dict[str, int] = {
     "TRIGGERED": 1,
     "RULE_CHANGE": 2,
     "WATCH": 3,
-    "NEEDS_CHECK": 4,
-}
-
-_BADGE_LABELS: dict[str, tuple[str, str]] = {
-    "TRIGGERED": ("🔴", "이탈/확정"),
-    "RULE_CHANGE": ("🟠", "룰 변경"),
-    "WATCH": ("🟡", "관찰"),
-    "NEEDS_CHECK": ("⚪", "점검 필요"),
-    "DEADLINE_EXPIRED": ("⚪", "기한 만료"),
-    "OK": ("🟢", "정상"),
+    "UPDATED": 4,
+    "NEEDS_CHECK": 5,
 }
 
 
@@ -120,11 +120,15 @@ class TickerBriefingSection(BaseModel):
     triggered_count: int = 0
     rule_change_count: int = 0
     watch_count: int = 0
+    updated_count: int = 0
     needs_check_count: int = 0
     ok_count: int = 0
     active_rule_count: int = 0
+    has_periodic_updates: bool = False
     rule_changes: list[RuleChangeSummary] = Field(default_factory=list)
     quant_records: list[RuleEvaluationRecord] = Field(default_factory=list)
+    daily_records: list[RuleEvaluationRecord] = Field(default_factory=list)
+    periodic_records: list[RuleEvaluationRecord] = Field(default_factory=list)
     event_records: list[RuleEvaluationRecord] = Field(default_factory=list)
     no_source_names: list[str] = Field(default_factory=list)
     needs_threshold_names: list[str] = Field(default_factory=list)
@@ -138,8 +142,11 @@ class BriefingCounts(BaseModel):
     active_tickers: int = 0
     unchanged_tickers: int = 0
     triggered: int = 0
+    triggered_negative: int = 0
+    triggered_positive: int = 0
     rule_change: int = 0
     watch: int = 0
+    updated: int = 0
     needs_check: int = 0
     ok_rules: int = 0
 
@@ -151,12 +158,14 @@ class DailyBriefingReport(BaseModel):
 
     as_of_date: str
     generated_at: str
+    previous_briefing_date: str | None = None
     executive_summary: str
     narrative_mode: str = "deterministic_fallback"
     counts: BriefingCounts
     feed_items: list[BriefingFeedItem] = Field(default_factory=list)
     active_tickers: list[TickerBriefingSection] = Field(default_factory=list)
     unchanged_tickers: list[TickerBriefingSection] = Field(default_factory=list)
+    seen_event_ids: dict[str, str] = Field(default_factory=dict)
 
 
 @dataclass
@@ -180,36 +189,206 @@ class DailyBriefingPaths:
 NarrativeFn = Callable[[dict[str, Any]], BriefingNarrative]
 
 
-def _format_metric_summary(rec: RuleEvaluationRecord) -> str:
-    if rec.eval_mode == "NUMERIC" and rec.observed_value is not None and rec.target_value is not None:
-        unit = f" {rec.unit}" if rec.unit else ""
-        buf = ""
-        if rec.buffer_pct is not None:
-            sign = "+" if rec.buffer_pct > 0 else ""
-            buf = f" ({sign}{rec.buffer_pct:.1f}%)"
-        return f"현재 {rec.observed_value}{unit} vs 기준 {rec.operator} {rec.target_value}{unit}{buf}"
-    if rec.eval_mode == "AGENT" and rec.observed_value is not None:
-        return f"관측: {rec.observed_value}"
-    if rec.data_as_of:
-        return f"기준일 {rec.data_as_of}"
-    return ""
-
-
 def _extract_links(rec: RuleEvaluationRecord) -> list[BriefingLink]:
-    links: list[BriefingLink] = []
-    for item in rec.matched_items[:3]:
-        title = str(item.get("title", "")).strip()
-        if not title:
+    return [BriefingLink(**item) for item in extract_record_links(rec)]
+
+
+def load_previous_briefing(
+    reports_dir: Path = DEFAULT_DAILY_REPORTS_DIR,
+    *,
+    before_date: str,
+) -> DailyBriefingReport | None:
+    """기준일(before_date)보다 이전 날짜 중 가장 최신 브리핑 JSON을 로드한다 (당일 재실행 멱등성 보장)."""
+    if not reports_dir.exists():
+        return None
+    try:
+        ref = date.fromisoformat(before_date.strip()[:10])
+    except ValueError:
+        return None
+
+    candidates: list[tuple[date, Path]] = []
+    for path in reports_dir.glob("*.json"):
+        try:
+            stem_date = date.fromisoformat(path.stem)
+        except ValueError:
             continue
-        links.append(
-            BriefingLink(
-                title=title,
-                url=str(item.get("url") or item.get("link") or "").strip(),
-                published_at=str(item.get("published_at") or item.get("rcept_dt") or "").strip(),
-                source=str(item.get("source") or "").strip(),
+        if stem_date < ref:
+            candidates.append((stem_date, path))
+
+    if not candidates:
+        return None
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    for _, path in candidates:
+        try:
+            return DailyBriefingReport.model_validate_json(path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            logger.warning("Failed to parse previous briefing %s: %s", path, exc)
+            continue
+    return None
+
+
+def extract_previous_seen_event_ids(
+    previous_report: DailyBriefingReport | None,
+    *,
+    as_of_date: str,
+    retention_days: int = DEFAULT_SEEN_EVENT_RETENTION_DAYS,
+) -> dict[str, str]:
+    """직전 브리핑에서 최근 retention_days 이내 기노출 이벤트 ID 맵(event_id -> first_seen_date)을 이월한다."""
+    if previous_report is None:
+        return {}
+    try:
+        ref = date.fromisoformat(as_of_date.strip()[:10])
+    except ValueError:
+        ref = date.today()
+    cutoff = ref - timedelta(days=max(1, retention_days))
+
+    retained: dict[str, str] = {}
+
+    def _keep(eid: str, seen_date_str: str) -> None:
+        if not eid:
+            return
+        try:
+            seen_dt = date.fromisoformat(seen_date_str[:10])
+        except ValueError:
+            seen_dt = ref
+        if cutoff <= seen_dt <= ref:
+            existing = retained.get(eid)
+            if existing is None or seen_date_str[:10] < existing:
+                retained[eid] = seen_date_str[:10]
+
+    for eid, seen_str in (previous_report.seen_event_ids or {}).items():
+        _keep(eid, seen_str)
+
+    # 구버전 리포트(seen_event_ids 미포함) 호환: 직전 리포트의 이벤트 매칭 항목에서도 추출
+    prev_date = previous_report.as_of_date
+    for sec in (*previous_report.active_tickers, *previous_report.unchanged_tickers):
+        for rec in sec.event_records:
+            if rec.signal_level not in {"TRIGGERED", "WATCH"}:
+                continue
+            for item in rec.matched_items:
+                eid = extract_event_item_id(
+                    item,
+                    ticker=sec.ticker,
+                    hypothesis_id=rec.hypothesis_id,
+                )
+                _keep(eid, prev_date)
+
+    return retained
+
+
+def _build_previous_record_map(
+    previous_report: DailyBriefingReport | None,
+) -> dict[tuple[str, str], RuleEvaluationRecord]:
+    if previous_report is None:
+        return {}
+    rec_map: dict[tuple[str, str], RuleEvaluationRecord] = {}
+    for sec in (*previous_report.active_tickers, *previous_report.unchanged_tickers):
+        for rec in (*sec.quant_records, *sec.daily_records, *sec.periodic_records, *sec.event_records):
+            rec_map[(sec.ticker, rec.hypothesis_id)] = rec
+    return rec_map
+
+
+def _is_real_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _format_delta_text(diff: float, unit: str) -> str:
+    if abs(diff) < 1e-6:
+        return "보합"
+    unit_clean = (unit or "").strip()
+    if unit_clean == "%":
+        return f"{diff:+.1f}%p"
+    abs_d = abs(diff)
+    if abs_d >= 100:
+        num = f"{diff:+.1f}"
+    elif abs_d >= 1:
+        num = f"{diff:+.2f}".rstrip("0").rstrip(".")
+        if "." not in num:
+            num += ".0"
+    else:
+        num = f"{diff:+.3f}".rstrip("0").rstrip(".")
+    return f"{num} {unit_clean}".strip() if unit_clean else num
+
+
+def _enrich_record_with_delta(
+    rec: RuleEvaluationRecord,
+    *,
+    ticker: str,
+    as_of_date: str,
+    previous_report: DailyBriefingReport | None,
+    prev_rec: RuleEvaluationRecord | None,
+    active_seen_events: dict[str, str],
+) -> tuple[RuleEvaluationRecord, list[str]]:
+    """단일 평가 레코드에 cadence, delta, is_fresh_update, 이벤트 중복 차단을 결정론적으로 적용한다."""
+    cadence_val, refresh_cycle_val = resolve_cadence(
+        rec.provider,
+        rec.query_key,
+        eval_mode=rec.eval_mode,
+        refresh_cycle=rec.refresh_cycle or None,
+    )
+
+    updates: dict[str, Any] = {
+        "cadence": cadence_val,
+        "refresh_cycle": refresh_cycle_val,
+    }
+
+    # 1) 수치 Delta 계산 (직전 브리핑 관측치 우선, 없으면 observation_store의 previous_value 활용)
+    base_prev: float | str | None = None
+    if prev_rec is not None and _is_real_number(prev_rec.observed_value):
+        base_prev = prev_rec.observed_value
+    elif _is_real_number(rec.prev_observed_value):
+        base_prev = rec.prev_observed_value
+
+    if _is_real_number(rec.observed_value) and _is_real_number(base_prev):
+        diff = round(float(rec.observed_value) - float(base_prev), 4)
+        updates["prev_observed_value"] = float(base_prev)
+        updates["delta_value"] = diff
+        updates["delta_text"] = _format_delta_text(diff, rec.unit)
+
+    # 2) Cadence별 is_fresh_update & 이벤트 중복 차단
+    newly_seen_ids: list[str] = []
+    if cadence_val == "daily":
+        updates["is_fresh_update"] = True
+    elif cadence_val == "periodic":
+        if previous_report is None or prev_rec is None:
+            updates["is_fresh_update"] = True
+        else:
+            data_changed = (
+                (rec.data_as_of or "") != (prev_rec.data_as_of or "")
+                or rec.observed_value != prev_rec.observed_value
             )
-        )
-    return links
+            deadline_reached = bool(rec.deadline) and as_of_date >= rec.deadline
+            new_check_issue = (
+                rec.signal_level in {"NEEDS_CHECK", "DEADLINE_EXPIRED"}
+                and prev_rec.signal_level != rec.signal_level
+            )
+            updates["is_fresh_update"] = data_changed or deadline_reached or new_check_issue
+    else:  # event
+        if rec.signal_level in {"TRIGGERED", "WATCH"} and rec.matched_items:
+            unseen_items: list[dict[str, Any]] = []
+            for item in rec.matched_items:
+                eid = extract_event_item_id(item, ticker=ticker, hypothesis_id=rec.hypothesis_id)
+                if eid and eid in active_seen_events:
+                    continue
+                unseen_items.append(item)
+                if eid:
+                    newly_seen_ids.append(eid)
+            if not unseen_items:
+                updates["matched_items"] = []
+                updates["signal_level"] = "OK"
+                updates["eval_status"] = "OK"
+                updates["impact_direction"] = None
+                updates["summary"] = ""
+                updates["reason"] = "already_seen_in_previous_briefing"
+                updates["is_fresh_update"] = False
+            else:
+                updates["matched_items"] = unseen_items
+                updates["is_fresh_update"] = True
+        else:
+            updates["is_fresh_update"] = rec.signal_level in {"TRIGGERED", "WATCH", "NEEDS_CHECK", "DEADLINE_EXPIRED"}
+
+    return rec.model_copy(update=updates), newly_seen_ids
 
 
 def _build_deterministic_narrative(
@@ -237,6 +416,8 @@ def _build_deterministic_narrative(
         parts.append(f"룰 변경 {counts.rule_change}건")
     if counts.watch:
         parts.append(f"관찰 {counts.watch}건")
+    if counts.updated:
+        parts.append(f"정기 갱신 {counts.updated}건")
     if counts.needs_check:
         parts.append(f"점검 필요 {counts.needs_check}건")
 
@@ -259,6 +440,8 @@ def _build_deterministic_narrative(
             t_parts.append(f"컨센서스 룰 변경 {sec.rule_change_count}건")
         if sec.watch_count:
             t_parts.append(f"관찰 시그널 {sec.watch_count}건")
+        if sec.updated_count:
+            t_parts.append(f"정기 KPI 갱신 {sec.updated_count}건")
         if sec.needs_check_count:
             t_parts.append(f"점검 필요 {sec.needs_check_count}건")
         text = (
@@ -313,19 +496,31 @@ def build_briefing_report(
     generated_at: str | None = None,
     use_llm: bool = True,
     narrative_fn: NarrativeFn | None = None,
+    previous_report: DailyBriefingReport | None = None,
+    seen_event_retention_days: int = DEFAULT_SEEN_EVENT_RETENTION_DAYS,
     role_path: Path = DEFAULT_BRIEFING_ROLE_PATH,
     skill_path: Path = DEFAULT_BRIEFING_SKILL_PATH,
 ) -> DailyBriefingReport:
-    """Stage 1B + Stage 3 결과를 종합해 DailyBriefingReport(SSoT)를 구축한다."""
+    """Stage 1B + Stage 3 결과를 종합해 Delta-First DailyBriefingReport(SSoT)를 구축한다."""
     gen_iso = generated_at or datetime.now(timezone.utc).isoformat()
+    prev_record_map = _build_previous_record_map(previous_report)
+    active_seen_events = extract_previous_seen_event_ids(
+        previous_report,
+        as_of_date=as_of_date,
+        retention_days=seen_event_retention_days,
+    )
+    next_seen_events: dict[str, str] = dict(active_seen_events)
 
     feed_items: list[BriefingFeedItem] = []
     active_tickers: list[TickerBriefingSection] = []
     unchanged_tickers: list[TickerBriefingSection] = []
 
     total_triggered = 0
+    total_triggered_negative = 0
+    total_triggered_positive = 0
     total_rule_change = 0
     total_watch = 0
+    total_updated = 0
     total_needs_check = 0
     total_ok_rules = 0
 
@@ -333,6 +528,8 @@ def build_briefing_report(
         company = inp.company or inp.ticker
         rule_changes: list[RuleChangeSummary] = []
         quant_records: list[RuleEvaluationRecord] = []
+        daily_records: list[RuleEvaluationRecord] = []
+        periodic_records: list[RuleEvaluationRecord] = []
         event_records: list[RuleEvaluationRecord] = []
         no_source_names: list[str] = []
         needs_threshold_names: list[str] = []
@@ -340,8 +537,10 @@ def build_briefing_report(
         t_triggered = 0
         t_rule_change = 0
         t_watch = 0
+        t_updated = 0
         t_needs_check = 0
         t_ok = 0
+        has_periodic_updates = False
 
         # 1) Stage 1B RULE_CHANGE alerts
         for rc in inp.rule_change_alerts:
@@ -376,26 +575,58 @@ def build_briefing_report(
                 )
             )
 
-        # 2) Stage 3 RuleEvaluationRecords
-        for rec in inp.rule_records:
-            if rec.rule_status == "NO_SOURCE":
-                no_source_names.append(rec.hypothesis_name)
+        # 2) Stage 3 RuleEvaluationRecords (Cadence + Delta-First 게이트 적용)
+        for raw_rec in inp.rule_records:
+            if raw_rec.rule_status == "NO_SOURCE":
+                no_source_names.append(raw_rec.hypothesis_name)
                 continue
-            if rec.rule_status == "NEEDS_THRESHOLD":
-                needs_threshold_names.append(rec.hypothesis_name)
+            if raw_rec.rule_status == "NEEDS_THRESHOLD":
+                needs_threshold_names.append(raw_rec.hypothesis_name)
                 continue
-            if rec.eval_status == "SKIPPED":
+            if raw_rec.eval_status == "SKIPPED":
                 continue
 
-            if rec.eval_mode == "EVENT":
+            prev_rec = prev_record_map.get((inp.ticker, raw_rec.hypothesis_id))
+            rec, newly_seen = _enrich_record_with_delta(
+                raw_rec,
+                ticker=inp.ticker,
+                as_of_date=as_of_date,
+                previous_report=previous_report,
+                prev_rec=prev_rec,
+                active_seen_events=active_seen_events,
+            )
+            for eid in newly_seen:
+                next_seen_events.setdefault(eid, as_of_date)
+
+            if rec.cadence == "event" or rec.eval_mode == "EVENT":
                 event_records.append(rec)
             else:
                 quant_records.append(rec)
+                if rec.cadence == "periodic":
+                    periodic_records.append(rec)
+                    if rec.is_fresh_update and (
+                        previous_report is not None or rec.signal_level != "OK"
+                    ):
+                        has_periodic_updates = True
+                else:
+                    daily_records.append(rec)
+
+            # 주기형(periodic) 미갱신 항목은 Layer 1 피드·Layer 0 변화 카운트에서 제외하고 현황판에만 유지
+            if rec.cadence == "periodic" and not rec.is_fresh_update:
+                t_ok += 1
+                continue
 
             sig = rec.signal_level
             if sig == "TRIGGERED":
                 t_triggered += 1
-                sub = "이벤트" if rec.eval_mode == "EVENT" else "임계치 이탈"
+                if rec.impact_direction == "POSITIVE":
+                    total_triggered_positive += 1
+                    sub = "마일스톤" if rec.eval_mode == "EVENT" else "목표 달성"
+                else:
+                    total_triggered_negative += 1
+                    sub = "이벤트" if rec.eval_mode == "EVENT" else (
+                        "목표 미달/역행" if rec.target_type == "TARGET" else "임계치 이탈"
+                    )
                 feed_items.append(
                     BriefingFeedItem(
                         badge="TRIGGERED",
@@ -406,7 +637,7 @@ def build_briefing_report(
                         hypothesis_id=rec.hypothesis_id,
                         hypothesis_name=rec.hypothesis_name,
                         headline=rec.hypothesis_name,
-                        metric_summary=_format_metric_summary(rec),
+                        metric_summary=format_metric_summary(rec),
                         detail_text=rec.summary or rec.reason,
                         impact_direction=rec.impact_direction,
                         source_label=f"{rec.provider}:{rec.query_key}" if rec.provider else rec.data_origin,
@@ -432,7 +663,7 @@ def build_briefing_report(
                         hypothesis_id=rec.hypothesis_id,
                         hypothesis_name=rec.hypothesis_name,
                         headline=rec.hypothesis_name,
-                        metric_summary=_format_metric_summary(rec),
+                        metric_summary=format_metric_summary(rec),
                         detail_text=detail,
                         impact_direction=rec.impact_direction,
                         source_label=f"{rec.provider}:{rec.query_key}" if rec.provider else rec.data_origin,
@@ -457,13 +688,44 @@ def build_briefing_report(
                         source_label=f"{rec.provider}:{rec.query_key}" if rec.provider else rec.data_origin,
                     )
                 )
+            elif rec.cadence == "periodic" and rec.is_fresh_update and previous_report is not None:
+                t_updated += 1
+                t_ok += 1
+                delta_clause = f" (직전 대비 {rec.delta_text})" if rec.delta_text and rec.delta_text != "보합" else ""
+                if rec.target_type == "TARGET" and rec.progress_pct is not None:
+                    detail = (
+                        rec.summary
+                        or f"신규 관측치가 반영되었습니다: 진척률 {rec.progress_pct:.1f}%{delta_clause}."
+                    )
+                else:
+                    detail = (
+                        rec.summary
+                        or f"정기 KPI 신규 관측치가 정상 범위로 갱신되었습니다{delta_clause}."
+                    )
+                feed_items.append(
+                    BriefingFeedItem(
+                        badge="UPDATED",
+                        sub_label="목표 진척" if rec.target_type == "TARGET" else "정기 KPI",
+                        ticker=inp.ticker,
+                        company=company,
+                        segment=rec.segment,
+                        hypothesis_id=rec.hypothesis_id,
+                        hypothesis_name=rec.hypothesis_name,
+                        headline=rec.hypothesis_name,
+                        metric_summary=format_metric_summary(rec),
+                        detail_text=detail,
+                        impact_direction="NEUTRAL",
+                        source_label=f"{rec.provider}:{rec.query_key}" if rec.provider else rec.data_origin,
+                    )
+                )
             else:
                 t_ok += 1
 
-        has_updates = (t_triggered + t_rule_change + t_watch + t_needs_check) > 0
+        has_updates = (t_triggered + t_rule_change + t_watch + t_updated + t_needs_check) > 0
         total_triggered += t_triggered
         total_rule_change += t_rule_change
         total_watch += t_watch
+        total_updated += t_updated
         total_needs_check += t_needs_check
         total_ok_rules += t_ok
 
@@ -474,11 +736,15 @@ def build_briefing_report(
             triggered_count=t_triggered,
             rule_change_count=t_rule_change,
             watch_count=t_watch,
+            updated_count=t_updated,
             needs_check_count=t_needs_check,
             ok_count=t_ok,
             active_rule_count=len(quant_records) + len(event_records),
+            has_periodic_updates=has_periodic_updates,
             rule_changes=rule_changes,
             quant_records=quant_records,
+            daily_records=daily_records,
+            periodic_records=periodic_records,
             event_records=event_records,
             no_source_names=no_source_names,
             needs_threshold_names=needs_threshold_names,
@@ -489,14 +755,22 @@ def build_briefing_report(
         else:
             unchanged_tickers.append(section)
 
-    # Sort feed items by badge priority, then ticker
-    feed_items.sort(key=lambda item: (_BADGE_PRIORITY.get(item.badge, 99), item.ticker, item.hypothesis_id))
+    # Sort feed items by badge priority (risk triggers ahead of positive milestones), then ticker
+    feed_items.sort(
+        key=lambda item: (
+            _BADGE_PRIORITY.get(item.badge, 99),
+            1 if (item.badge == "TRIGGERED" and item.impact_direction == "POSITIVE") else 0,
+            item.ticker,
+            item.hypothesis_id,
+        )
+    )
     # Sort active tickers by highest urgency
     active_tickers.sort(
         key=lambda sec: (
             -sec.triggered_count,
             -sec.rule_change_count,
             -sec.watch_count,
+            -sec.updated_count,
             -sec.needs_check_count,
             sec.ticker,
         )
@@ -507,8 +781,11 @@ def build_briefing_report(
         active_tickers=len(active_tickers),
         unchanged_tickers=len(unchanged_tickers),
         triggered=total_triggered,
+        triggered_negative=total_triggered_negative,
+        triggered_positive=total_triggered_positive,
         rule_change=total_rule_change,
         watch=total_watch,
+        updated=total_updated,
         needs_check=total_needs_check,
         ok_rules=total_ok_rules,
     )
@@ -519,6 +796,7 @@ def build_briefing_report(
     if active_tickers and (narrative_fn is not None or (use_llm and bool(get_gemini_api_key("neon")))):
         llm_payload = {
             "as_of_date": as_of_date,
+            "previous_briefing_date": previous_report.as_of_date if previous_report else None,
             "counts": counts.model_dump(mode="json"),
             "active_tickers": [
                 {
@@ -531,18 +809,35 @@ def build_briefing_report(
                             "hypothesis_id": r.hypothesis_id,
                             "hypothesis_name": r.hypothesis_name,
                             "segment": r.segment,
-                            "signal_level": r.signal_level,
+                            "cadence": r.cadence,
+                            "target_type": r.target_type,
+                            "signal_level": (
+                                "UPDATED"
+                                if (r.cadence == "periodic" and r.is_fresh_update and r.signal_level == "OK" and previous_report is not None)
+                                else r.signal_level
+                            ),
                             "impact_direction": r.impact_direction,
                             "observed_value": r.observed_value,
+                            "prev_observed_value": r.prev_observed_value,
+                            "delta_text": r.delta_text,
                             "target_value": r.target_value,
                             "operator": r.operator,
                             "unit": r.unit,
                             "buffer_pct": r.buffer_pct,
+                            "progress_pct": r.progress_pct,
+                            "deadline": r.deadline,
+                            "data_as_of": r.data_as_of,
                             "summary": r.summary or r.reason,
                             "monitoring_context": r.monitoring_context,
                         }
                         for r in (sec.quant_records + sec.event_records)
-                        if r.signal_level != "OK"
+                        if (
+                            (r.cadence != "periodic" or r.is_fresh_update)
+                            and (
+                                r.signal_level != "OK"
+                                or (r.cadence == "periodic" and r.is_fresh_update and previous_report is not None)
+                            )
+                        )
                     ],
                 }
                 for sec in active_tickers
@@ -580,644 +875,15 @@ def build_briefing_report(
     return DailyBriefingReport(
         as_of_date=as_of_date,
         generated_at=gen_iso,
+        previous_briefing_date=previous_report.as_of_date if previous_report else None,
         executive_summary=narrative.executive_summary,
         narrative_mode=narrative_mode,
         counts=counts,
         feed_items=feed_items,
         active_tickers=active_tickers,
         unchanged_tickers=unchanged_tickers,
+        seen_event_ids=next_seen_events,
     )
-
-
-def _esc(value: Any) -> str:
-    return html.escape(str(value or ""), quote=True)
-
-
-def _badge_html(level: str, sub_label: str = "") -> str:
-    emoji, base_label = _BADGE_LABELS.get(level, ("⚪", level))
-    label = f"{base_label} · {sub_label}" if sub_label else base_label
-    css_cls = {
-        "TRIGGERED": "badge-triggered",
-        "RULE_CHANGE": "badge-rule",
-        "WATCH": "badge-watch",
-        "OK": "badge-ok",
-        "NEEDS_CHECK": "badge-check",
-        "DEADLINE_EXPIRED": "badge-check",
-    }.get(level, "badge-check")
-    return f'<span class="badge {css_cls}">{emoji} {_esc(label)}</span>'
-
-
-def _impact_pill_html(direction: ImpactDirection | None) -> str:
-    if direction == "POSITIVE":
-        return '<span class="pill pill-pos">호재 방향</span>'
-    if direction == "NEGATIVE":
-        return '<span class="pill pill-neg">악재 방향</span>'
-    return ""
-
-
-def render_daily_briefing_html(report: DailyBriefingReport) -> str:
-    """외부 CDN 없이 오프라인 열람 및 PDF 인쇄(@media print)가 가능한 자급형 HTML을 렌더링한다."""
-    c = report.counts
-
-    # Layer 1 feed items HTML
-    feed_cards: list[str] = []
-    for item in report.feed_items:
-        links_html = ""
-        if item.links:
-            link_parts: list[str] = []
-            for lk in item.links:
-                if lk.url:
-                    link_parts.append(
-                        f'<a class="ext-link" href="{_esc(lk.url)}" target="_blank" rel="noopener">{_esc(lk.title)} ↗</a>'
-                    )
-                else:
-                    link_parts.append(f'<span class="muted">{_esc(lk.title)}</span>')
-            links_html = '<div class="feed-links">' + " · ".join(link_parts) + "</div>"
-
-        seg_html = f'<span class="muted">· {_esc(item.segment)}</span>' if item.segment else ""
-        metric_html = (
-            f'<span class="metric-tag">{_esc(item.metric_summary)}</span>'
-            if item.metric_summary
-            else ""
-        )
-        feed_cards.append(
-            f"""
-            <article class="feed-card print-avoid" data-badge="{_esc(item.badge)}">
-              <div class="feed-head">
-                <div class="feed-meta">
-                  {_badge_html(item.badge, item.sub_label)}
-                  <strong class="ticker-name">{_esc(item.company)}</strong>
-                  <span class="mono muted">{_esc(item.ticker)}</span>
-                  {seg_html}
-                  {_impact_pill_html(item.impact_direction)}
-                </div>
-                {metric_html}
-              </div>
-              <div class="feed-title">{_esc(item.headline)}</div>
-              <p class="feed-desc">{_esc(item.detail_text)}</p>
-              {links_html}
-            </article>
-            """
-        )
-
-    if feed_cards:
-        feed_section_html = f"""
-        <section class="section">
-          <div class="section-head">
-            <div class="section-title-group">
-              <span class="layer-tag">Layer 1</span>
-              <h2>오늘 주목해야 할 변화 ({len(report.feed_items)}건)</h2>
-            </div>
-            <div class="filter-bar no-print">
-              <button class="filter-btn active" data-filter="ALL">전체 ({len(report.feed_items)})</button>
-              <button class="filter-btn" data-filter="TRIGGERED">🔴 이탈 ({c.triggered})</button>
-              <button class="filter-btn" data-filter="RULE_CHANGE">🟠 룰 변경 ({c.rule_change})</button>
-              <button class="filter-btn" data-filter="WATCH">🟡 관찰 ({c.watch})</button>
-              <button class="filter-btn" data-filter="NEEDS_CHECK">⚪ 점검 ({c.needs_check})</button>
-            </div>
-          </div>
-          <div class="feed-list">{''.join(feed_cards)}</div>
-        </section>
-        """
-    else:
-        feed_section_html = """
-        <section class="section">
-          <div class="section-head">
-            <div class="section-title-group">
-              <span class="layer-tag">Layer 1</span>
-              <h2>오늘 주목해야 할 변화 (0건)</h2>
-            </div>
-          </div>
-          <div class="empty-box">🟢 오늘 투자 아이디어에 변동을 줄 만한 업데이트가 없습니다.</div>
-        </section>
-        """
-
-    # Layer 2 active ticker cards
-    active_cards_html: list[str] = []
-    for sec in report.active_tickers:
-        header_badges: list[str] = []
-        if sec.triggered_count:
-            header_badges.append(_badge_html("TRIGGERED", f"{sec.triggered_count}"))
-        if sec.rule_change_count:
-            header_badges.append(_badge_html("RULE_CHANGE", f"{sec.rule_change_count}"))
-        if sec.watch_count:
-            header_badges.append(_badge_html("WATCH", f"{sec.watch_count}"))
-        if sec.needs_check_count:
-            header_badges.append(_badge_html("NEEDS_CHECK", f"{sec.needs_check_count}"))
-
-        # Rule changes block
-        rc_html = ""
-        if sec.rule_changes:
-            rc_rows = "".join(
-                f"""
-                <div class="event-row">
-                  <div>
-                    <div class="row-title">{_esc(rc.hypothesis_name)}</div>
-                    <div class="muted small">{_esc(rc.summary)}</div>
-                  </div>
-                  {_badge_html("RULE_CHANGE", rc.change_type)}
-                </div>
-                """
-                for rc in sec.rule_changes
-            )
-            rc_html = f"""
-            <div class="sub-block">
-              <h4>컨센서스 룰 변경 (RULE_CHANGE)</h4>
-              <div class="event-list">{rc_rows}</div>
-            </div>
-            """
-
-        # Quant table block
-        quant_html = ""
-        if sec.quant_records:
-            q_rows: list[str] = []
-            for r in sec.quant_records:
-                unit = f" {r.unit}" if r.unit else ""
-                if r.eval_mode == "AGENT":
-                    target_str = "복합 절차 (AGENT)"
-                    obs_str = str(r.observed_value) if r.observed_value is not None else "-"
-                else:
-                    target_str = f"{r.operator} {r.target_value}{unit}" if r.target_value is not None else "-"
-                    obs_str = f"{r.observed_value}{unit}" if r.observed_value is not None else "-"
-                if r.buffer_pct is not None:
-                    sign = "+" if r.buffer_pct > 0 else ""
-                    buf_str = f"{sign}{r.buffer_pct:.1f}%"
-                else:
-                    buf_str = "-"
-                as_of_str = r.data_as_of or "-"
-                q_rows.append(
-                    f"""
-                    <tr>
-                      <td>
-                        <div class="row-title">{_esc(r.hypothesis_name)}</div>
-                        <div class="muted small">{_esc(r.segment)} · {_esc(r.provider or r.eval_mode)}</div>
-                      </td>
-                      <td class="mono">{_esc(target_str)}</td>
-                      <td class="mono"><strong>{_esc(obs_str)}</strong></td>
-                      <td class="mono">{_esc(buf_str)}</td>
-                      <td class="mono muted">{_esc(as_of_str)}</td>
-                      <td class="text-right">{_badge_html(r.signal_level)}</td>
-                    </tr>
-                    """
-                )
-            quant_html = f"""
-            <div class="sub-block">
-              <h4>정량 지표 스냅샷 (NUMERIC / AGENT)</h4>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>투자 가설</th>
-                      <th>기준선</th>
-                      <th>현재 관측치</th>
-                      <th>여유폭</th>
-                      <th>기준일</th>
-                      <th class="text-right">상태</th>
-                    </tr>
-                  </thead>
-                  <tbody>{''.join(q_rows)}</tbody>
-                </table>
-              </div>
-            </div>
-            """
-
-        # Event list block
-        event_html = ""
-        if sec.event_records:
-            e_rows: list[str] = []
-            for r in sec.event_records:
-                note = r.summary or ("당일 관련 특이 기사·공시 없음" if r.signal_level == "OK" else r.reason)
-                links = _extract_links(r)
-                link_markup = ""
-                if links:
-                    l_items = [
-                        f'<a class="ext-link" href="{_esc(lk.url)}" target="_blank" rel="noopener">{_esc(lk.title)} ↗</a>'
-                        if lk.url
-                        else f"<span>{_esc(lk.title)}</span>"
-                        for lk in links
-                    ]
-                    link_markup = '<div class="small mt-1">' + " · ".join(l_items) + "</div>"
-                e_rows.append(
-                    f"""
-                    <div class="event-row">
-                      <div>
-                        <div class="row-title">{_esc(r.hypothesis_name)} {_impact_pill_html(r.impact_direction)}</div>
-                        <div class="muted small">{_esc(note)}</div>
-                        {link_markup}
-                      </div>
-                      {_badge_html(r.signal_level)}
-                    </div>
-                    """
-                )
-            event_html = f"""
-            <div class="sub-block">
-              <h4>이벤트·뉴스·공시 체크 (EVENT)</h4>
-              <div class="event-list">{''.join(e_rows)}</div>
-            </div>
-            """
-
-        # Footnote for NO_SOURCE / NEEDS_THRESHOLD
-        footnote_parts: list[str] = []
-        if sec.no_source_names:
-            joined = ", ".join(sec.no_source_names[:5])
-            if len(sec.no_source_names) > 5:
-                joined += f" 외 {len(sec.no_source_names) - 5}건"
-            footnote_parts.append(f"미연결(NO_SOURCE) {len(sec.no_source_names)}건 제외: {joined}")
-        if sec.needs_threshold_names:
-            footnote_parts.append(f"임계치 미확정(NEEDS_THRESHOLD) {len(sec.needs_threshold_names)}건")
-        footnote_left = " · ".join(footnote_parts) if footnote_parts else "전체 가설 자동 모니터링 연결 완료"
-
-        commentary_html = (
-            f'<div class="commentary"><strong>종목 해석:</strong> {_esc(sec.commentary)}</div>'
-            if sec.commentary
-            else ""
-        )
-
-        active_cards_html.append(
-            f"""
-            <div class="ticker-card print-avoid">
-              <div class="ticker-card-head">
-                <div class="feed-meta">
-                  <h3>{_esc(sec.company)}</h3>
-                  <span class="mono muted">{_esc(sec.ticker)}</span>
-                  {''.join(header_badges)}
-                </div>
-                <span class="muted small">활성 {sec.active_rule_count}건 · 미연결 {len(sec.no_source_names)}건</span>
-              </div>
-              <div class="ticker-card-body">
-                {commentary_html}
-                {rc_html}
-                {quant_html}
-                {event_html}
-                <div class="card-foot">
-                  <span>※ {_esc(footnote_left)}</span>
-                  <span class="mono">{_esc(sec.spec_path)}</span>
-                </div>
-              </div>
-            </div>
-            """
-        )
-
-    # Layer 2 unchanged tickers (1-line compressed accordions)
-    unchanged_html = ""
-    if report.unchanged_tickers:
-        acc_items: list[str] = []
-        for sec in report.unchanged_tickers:
-            detail_lines: list[str] = []
-            for r in sec.quant_records:
-                metric = _format_metric_summary(r)
-                detail_lines.append(f"<li><strong>{_esc(r.hypothesis_name)}</strong>: {_esc(metric or '정상')}</li>")
-            for r in sec.event_records:
-                detail_lines.append(f"<li><strong>{_esc(r.hypothesis_name)}</strong>: 당일 특이 이벤트 없음</li>")
-            no_src_note = (
-                f'<div class="muted small mt-1">※ 미연결(NO_SOURCE) {len(sec.no_source_names)}건 제외</div>'
-                if sec.no_source_names
-                else ""
-            )
-            acc_items.append(
-                f"""
-                <details class="accordion print-avoid">
-                  <summary>
-                    <div class="feed-meta">
-                      {_badge_html("OK")}
-                      <strong>{_esc(sec.company)}</strong>
-                      <span class="mono muted">{_esc(sec.ticker)}</span>
-                      <span class="muted small">— 활성 가설 {sec.ok_count}/{sec.active_rule_count} 정상 유지 · 특이 업데이트 없음</span>
-                    </div>
-                    <span class="muted small no-print">▾</span>
-                  </summary>
-                  <div class="accordion-body">
-                    <ul class="compact-list">{''.join(detail_lines) or '<li>모니터링 대상 가설 없음</li>'}</ul>
-                    {no_src_note}
-                  </div>
-                </details>
-                """
-            )
-        unchanged_html = f"""
-        <div class="unchanged-block">
-          <div class="sub-label-title">특이사항 없는 종목 ({len(report.unchanged_tickers)}종목 · 클릭하여 상세 확인)</div>
-          {''.join(acc_items)}
-        </div>
-        """
-
-    return f"""<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Daily Thesis Briefing — {_esc(report.as_of_date)}</title>
-  <style>
-    :root {{
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --border: #e2e8f0;
-      --fg: #0f172a;
-      --muted: #64748b;
-      --secondary: #f1f5f9;
-      --primary: #2563eb;
-      --err: #dc2626;
-      --warn: #d97706;
-      --ok: #16a34a;
-      --rule: #ea580c;
-    }}
-    * {{ box-sizing: border-box; }}
-    body {{
-      margin: 0;
-      padding: 24px 16px 48px;
-      background: var(--bg);
-      color: var(--fg);
-      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
-      font-size: 14px;
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
-    }}
-    .container {{ max-width: 920px; margin: 0 auto; }}
-    .header {{
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
-      gap: 12px; padding-bottom: 16px; border-bottom: 2px solid var(--border); margin-bottom: 20px;
-    }}
-    .eyebrow {{ font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }}
-    h1 {{ margin: 4px 0 0; font-size: 22px; font-weight: 700; }}
-    h2 {{ margin: 0; font-size: 16px; font-weight: 700; }}
-    h3 {{ margin: 0; font-size: 16px; font-weight: 700; }}
-    h4 {{ margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }}
-    .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }}
-    .muted {{ color: var(--muted); }}
-    .small {{ font-size: 12px; }}
-    .mt-1 {{ margin-top: 4px; }}
-    .text-right {{ text-align: right; }}
-    .print-btn {{
-      padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
-      background: var(--card); color: var(--fg); font-size: 12px; font-weight: 600; cursor: pointer;
-    }}
-    .print-btn:hover {{ background: var(--secondary); }}
-    .summary-box {{
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 18px 20px; margin-bottom: 24px;
-    }}
-    .summary-top {{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }}
-    .summary-text {{ margin: 0; font-size: 15px; font-weight: 500; line-height: 1.65; }}
-    .layer-tag {{
-      display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px;
-      border-radius: 5px; background: var(--secondary); color: var(--fg);
-    }}
-    .badge {{
-      display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600;
-      padding: 2px 9px; border-radius: 999px; white-space: nowrap;
-    }}
-    .badge-triggered {{ background: #fef2f2; color: var(--err); border: 1px solid #fecaca; }}
-    .badge-rule {{ background: #fff7ed; color: var(--rule); border: 1px solid #fed7aa; }}
-    .badge-watch {{ background: #fffbeb; color: var(--warn); border: 1px solid #fde68a; }}
-    .badge-ok {{ background: #f0fdf4; color: var(--ok); border: 1px solid #bbf7d0; }}
-    .badge-check {{ background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }}
-    .pill {{ font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; }}
-    .pill-pos {{ background: #dcfce7; color: #15803d; }}
-    .pill-neg {{ background: #fee2e2; color: #b91c1c; }}
-    .section {{ margin-bottom: 28px; }}
-    .section-head {{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }}
-    .section-title-group {{ display: flex; align-items: center; gap: 8px; }}
-    .filter-bar {{ display: flex; flex-wrap: wrap; gap: 6px; }}
-    .filter-btn {{
-      font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--card); color: var(--fg); cursor: pointer; font-weight: 500;
-    }}
-    .filter-btn.active {{ background: var(--primary); color: #ffffff; border-color: var(--primary); }}
-    .feed-list {{ display: flex; flex-direction: column; gap: 10px; }}
-    .feed-card {{
-      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
-    }}
-    .feed-head {{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }}
-    .feed-meta {{ display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }}
-    .metric-tag {{ font-size: 12px; font-weight: 600; font-family: ui-monospace, monospace; color: var(--fg); }}
-    .feed-title {{ font-size: 14px; font-weight: 700; margin-bottom: 4px; }}
-    .feed-desc {{ margin: 0; font-size: 13px; color: #334155; }}
-    .feed-links {{ margin-top: 6px; font-size: 12px; }}
-    .ext-link {{ color: var(--primary); text-decoration: underline; }}
-    .empty-box {{
-      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-      padding: 18px; text-align: center; color: var(--muted); font-weight: 500;
-    }}
-    .ticker-card {{
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      overflow: hidden; margin-bottom: 16px;
-    }}
-    .ticker-card-head {{
-      padding: 14px 18px; border-bottom: 1px solid var(--border);
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
-      background: #fcfdff;
-    }}
-    .ticker-card-body {{ padding: 16px 18px; display: flex; flex-direction: column; gap: 16px; }}
-    .commentary {{
-      font-size: 13px; background: var(--secondary); border-left: 3px solid var(--primary);
-      padding: 10px 12px; border-radius: 0 6px 6px 0; color: #1e293b;
-    }}
-    .table-wrap {{ overflow-x: auto; }}
-    table {{ width: 100%; border-collapse: collapse; font-size: 12px; }}
-    th {{ text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 600; }}
-    td {{ padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }}
-    tr:last-child td {{ border-bottom: none; }}
-    .row-title {{ font-weight: 600; color: var(--fg); }}
-    .event-list {{ border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }}
-    .event-row {{
-      padding: 10px 12px; border-bottom: 1px solid var(--border);
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
-    }}
-    .event-row:last-child {{ border-bottom: none; }}
-    .card-foot {{
-      padding-top: 10px; border-top: 1px solid var(--border);
-      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
-      font-size: 12px; color: var(--muted);
-    }}
-    .unchanged-block {{ display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }}
-    .sub-label-title {{ font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }}
-    .accordion {{
-      background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
-    }}
-    .accordion summary {{
-      padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
-      cursor: pointer; list-style: none;
-    }}
-    .accordion summary::-webkit-details-marker {{ display: none; }}
-    .accordion-body {{ padding: 10px 16px 14px; border-top: 1px solid var(--border); font-size: 12px; color: #334155; }}
-    .compact-list {{ margin: 0; padding-left: 18px; }}
-    .compact-list li {{ margin-bottom: 4px; }}
-    .footer-meta {{ text-align: center; font-size: 11px; color: var(--muted); margin-top: 32px; }}
-    @media print {{
-      body {{ background: #ffffff; padding: 0; font-size: 12px; }}
-      .no-print {{ display: none !important; }}
-      .print-avoid {{ break-inside: avoid; page-break-inside: avoid; }}
-      .summary-box, .feed-card, .ticker-card, .accordion {{ box-shadow: none; }}
-      * {{ -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }}
-    }}
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header class="header">
-      <div>
-        <div class="eyebrow">HR-AX Monitor · Daily Thesis Briefing</div>
-        <h1>{_esc(report.as_of_date)} 투자 아이디어 데일리 브리핑</h1>
-      </div>
-      <div class="feed-meta no-print">
-        <span class="muted small">생성: {_esc(report.generated_at[:19].replace('T', ' '))}</span>
-        <button class="print-btn" onclick="window.print()">PDF 인쇄 / 저장</button>
-      </div>
-    </header>
-
-    <section class="summary-box print-avoid">
-      <div class="summary-top">
-        <div class="section-title-group">
-          <span class="layer-tag">Layer 0</span>
-          <h2>오늘의 한 줄 결론</h2>
-        </div>
-        <div class="feed-meta">
-          {_badge_html("TRIGGERED", f"{c.triggered}")}
-          {_badge_html("RULE_CHANGE", f"{c.rule_change}")}
-          {_badge_html("WATCH", f"{c.watch}")}
-          {_badge_html("NEEDS_CHECK", f"{c.needs_check}") if c.needs_check else ""}
-          {_badge_html("OK", f"{c.unchanged_tickers}종목")}
-        </div>
-      </div>
-      <p class="summary-text">{_esc(report.executive_summary)}</p>
-    </section>
-
-    {feed_section_html}
-
-    <section class="section">
-      <div class="section-head">
-        <div class="section-title-group">
-          <span class="layer-tag">Layer 2</span>
-          <h2>종목별 투자 아이디어 체크 카드</h2>
-        </div>
-      </div>
-      {''.join(active_cards_html)}
-      {unchanged_html}
-    </section>
-
-    <div class="footer-meta">
-      HR-AX Monitor Stage 4 · Narrative Mode: {_esc(report.narrative_mode)} · Total Tickers: {c.total_tickers}
-    </div>
-  </div>
-
-  <script>
-    (function() {{
-      var buttons = document.querySelectorAll('.filter-btn');
-      var cards = document.querySelectorAll('.feed-card');
-      buttons.forEach(function(btn) {{
-        btn.addEventListener('click', function() {{
-          var target = btn.getAttribute('data-filter');
-          buttons.forEach(function(b) {{ b.classList.remove('active'); }});
-          btn.classList.add('active');
-          cards.forEach(function(card) {{
-            var badge = card.getAttribute('data-badge');
-            card.style.display = (target === 'ALL' || badge === target) ? '' : 'none';
-          }});
-        }});
-      }});
-    }})();
-  </script>
-</body>
-</html>
-"""
-
-
-def render_daily_briefing_md(report: DailyBriefingReport) -> str:
-    """Obsidian / 텍스트 아카이브용 Markdown 브리핑을 렌더링한다."""
-    c = report.counts
-    lines: list[str] = [
-        "---",
-        f"date: {report.as_of_date}",
-        f"generated_at: {report.generated_at}",
-        f"total_tickers: {c.total_tickers}",
-        f"triggered: {c.triggered}",
-        f"rule_change: {c.rule_change}",
-        f"watch: {c.watch}",
-        f"needs_check: {c.needs_check}",
-        "---",
-        "",
-        f"# {report.as_of_date} 투자 아이디어 데일리 브리핑",
-        "",
-        "## 오늘의 한 줄 결론 (Layer 0)",
-        f"- 🔴 이탈/확정: **{c.triggered}** | 🟠 룰 변경: **{c.rule_change}** | 🟡 관찰: **{c.watch}** | ⚪ 점검: **{c.needs_check}** | 🟢 정상 종목: **{c.unchanged_tickers}/{c.total_tickers}**",
-        "",
-        f"> {report.executive_summary}",
-        "",
-        f"## 오늘 주목해야 할 변화 ({len(report.feed_items)}건)",
-    ]
-
-    if not report.feed_items:
-        lines.append("- 🟢 오늘 투자 아이디어에 변동을 줄 만한 업데이트가 없습니다.")
-    else:
-        for item in report.feed_items:
-            emoji, label = _BADGE_LABELS.get(item.badge, ("⚪", item.badge))
-            sub = f" · {item.sub_label}" if item.sub_label else ""
-            metric = f" (`{item.metric_summary}`)" if item.metric_summary else ""
-            lines.append(
-                f"- {emoji} **[{label}{sub}] {item.company} (`{item.ticker}`)** — **{item.headline}**{metric}"
-            )
-            if item.detail_text:
-                lines.append(f"  - {item.detail_text}")
-            for lk in item.links:
-                if lk.url:
-                    lines.append(f"  - 참고: [{lk.title}]({lk.url})")
-
-    lines.extend(["", "## 종목별 투자 아이디어 체크 카드 (Layer 2)"])
-
-    for sec in report.active_tickers:
-        lines.extend(
-            [
-                "",
-                f"### {sec.company} (`{sec.ticker}`)",
-            ]
-        )
-        if sec.commentary:
-            lines.append(f"> **종목 해석**: {sec.commentary}")
-            lines.append("")
-        if sec.rule_changes:
-            lines.append("#### 컨센서스 룰 변경")
-            for rc in sec.rule_changes:
-                lines.append(f"- 🟠 `{rc.change_type}` **{rc.hypothesis_name}**: {rc.summary}")
-            lines.append("")
-        if sec.quant_records:
-            lines.append("#### 정량 지표 스냅샷")
-            lines.append("| 가설 | 기준선 | 현재 관측치 | 여유폭 | 상태 |")
-            lines.append("|---|---|---|---|---|")
-            for r in sec.quant_records:
-                unit = f" {r.unit}" if r.unit else ""
-                target_str = (
-                    "AGENT"
-                    if r.eval_mode == "AGENT"
-                    else (f"{r.operator} {r.target_value}{unit}" if r.target_value is not None else "-")
-                )
-                obs_str = f"{r.observed_value}{unit}" if r.observed_value is not None else "-"
-                buf_str = (
-                    f"{'+' if r.buffer_pct > 0 else ''}{r.buffer_pct:.1f}%"
-                    if r.buffer_pct is not None
-                    else "-"
-                )
-                emoji, label = _BADGE_LABELS.get(r.signal_level, ("⚪", r.signal_level))
-                lines.append(f"| {r.hypothesis_name} | {target_str} | {obs_str} | {buf_str} | {emoji} {label} |")
-            lines.append("")
-        if sec.event_records:
-            lines.append("#### 이벤트·뉴스·공시 체크")
-            for r in sec.event_records:
-                emoji, label = _BADGE_LABELS.get(r.signal_level, ("⚪", r.signal_level))
-                note = r.summary or ("특이 이벤트 없음" if r.signal_level == "OK" else r.reason)
-                lines.append(f"- {emoji} **{r.hypothesis_name}** ({label}): {note}")
-            lines.append("")
-        if sec.no_source_names:
-            lines.append(
-                f"_※ 데이터 소스 미연결(`NO_SOURCE`) {len(sec.no_source_names)}건 제외: {', '.join(sec.no_source_names)}_"
-            )
-
-    if report.unchanged_tickers:
-        lines.extend(["", "### 특이사항 없는 종목"])
-        for sec in report.unchanged_tickers:
-            lines.append(
-                f"- 🟢 **{sec.company} (`{sec.ticker}`)** — 활성 가설 {sec.ok_count}/{sec.active_rule_count} 정상 유지 · 특이 업데이트 없음"
-            )
-
-    return "\n".join(lines) + "\n"
 
 
 def save_daily_briefing(

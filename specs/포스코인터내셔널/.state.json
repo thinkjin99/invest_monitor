@@ -1,0 +1,599 @@
+{
+  "ticker": "047050",
+  "processed_files": {
+    "iM증권/2026-01-19_포스코인터내셔널_트럼프 2.0 시대 LNG 및 희토류 등으로 밸류업.pdf": {
+      "sha256": "fa58bde905616d2902f8af622e74ebbae4d5383a6cd37d4d31359820f4631b48",
+      "broker": "iM증권",
+      "report_date": "2026-01-19",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:27.885501+00:00"
+    },
+    "iM증권/2026-03-23_포스코인터내셔널_에너지 전쟁시대, 롱 포지션 기업.pdf": {
+      "sha256": "5e41b4e71b8074f10e700f500345d7923f5d7c8175af8307f062f7a9dff6096d",
+      "broker": "iM증권",
+      "report_date": "2026-03-23",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:27.885501+00:00"
+    },
+    "IBK투자증권/2026-03-23_포스코인터내셔널_카타르 공백과 북미 옵션, 포스코인터의 시간.pdf": {
+      "sha256": "af28cb38e546c03e238e0e183cf2bfb5beb9137726f0d820a8b43da4a38de9ff",
+      "broker": "IBK투자증권",
+      "report_date": "2026-03-23",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:31.249418+00:00"
+    },
+    "KB증권/2026-01-15_포스코인터내셔널_Both Fundamentals, Sentiment Improving_영문.pdf": {
+      "sha256": "8991ecd84a5cb27c2fee28e2cce6b28d1f3668dc65cbd822700d5c51cbc32abc",
+      "broker": "KB증권",
+      "report_date": "2026-01-15",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:35.068256+00:00"
+    },
+    "KB증권/2026-01-29_포스코인터내셔널_Still More to Come_영문.pdf": {
+      "sha256": "a3a5cc19d19bba6701551e42f606c448665868401e96e156a22214731b7aed89",
+      "broker": "KB증권",
+      "report_date": "2026-01-29",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:35.068256+00:00"
+    },
+    "KB증권/2026-03-09_포스코인터내셔널_Inflation-Defensive Play_영문.pdf": {
+      "sha256": "0f24be455c9cea81283a7de247b50dcba8a6eea7eb3a4a6a6d4dfe868f8b07c6",
+      "broker": "KB증권",
+      "report_date": "2026-03-09",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:35.068256+00:00"
+    },
+    "KB증권/2026-04-30_포스코인터내셔널_No Domestic Substitute_영문.pdf": {
+      "sha256": "80307aa7c6c5ff37551845cc209a369f8bfe8a0db0ded42010701016f0cff799",
+      "broker": "KB증권",
+      "report_date": "2026-04-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:35.068256+00:00"
+    },
+    "다올투자증권/2026-05-04_포스코인터내셔널_기대했던 팜과 에너지의 호조.pdf": {
+      "sha256": "51502ef62c60ad5d98e3566898ed71670f92aaa640b9a5d0e306f9eb3a83cac8",
+      "broker": "다올투자증권",
+      "report_date": "2026-05-04",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:44.874275+00:00"
+    },
+    "다올투자증권/2026-07-14_포스코인터내셔널_바뀐 건 없다. 밸류에이션 매력도 충분.pdf": {
+      "sha256": "d9b5a79444162578eab33d2f75fc3595a884ff93628e2b2e31f69a7a3d3a9f66",
+      "broker": "다올투자증권",
+      "report_date": "2026-07-14",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:44.874275+00:00"
+    },
+    "다올투자증권/2026-07-31_포스코인터내셔널_연속 서프라이즈.pdf": {
+      "sha256": "172432d7d3c26afdb0fb766863914a1a91b74527bdee06a718e51e6f0af2de52",
+      "broker": "다올투자증권",
+      "report_date": "2026-07-31",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:16:44.874275+00:00"
+    },
+    "미래에셋증권/2026-04-30_포스코인터내셔널_Crisis presents an opportunity_영문.pdf": {
+      "sha256": "c609dd3f18a6c76ad8f4884e318d12eddb8d0b23a9707a135514cf292ae17e9e",
+      "broker": "미래에셋증권",
+      "report_date": "2026-04-30",
+      "status": "skipped_redundant_english",
+      "processed_at": "2026-12-12T07:16:31.251237+00:00"
+    },
+    "미래에셋증권/2026-01-30_포스코인터내셔널_멈추지 않는 성장 동력.pdf": {
+      "sha256": "9d83be403498d9a1be2130c5c976601f1337780d3207ae4e17860a09e2af504b",
+      "broker": "미래에셋증권",
+      "report_date": "2026-01-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:06.873938+00:00"
+    },
+    "미래에셋증권/2026-03-20_포스코인터내셔널_단단한 펀더멘털, 축소될 밸류에이션 갭.pdf": {
+      "sha256": "d1ad50e4142e01ca14bcb9b8c8a8aa49d3f466ee898e01ae4f1da58fdebf604e",
+      "broker": "미래에셋증권",
+      "report_date": "2026-03-20",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:06.873938+00:00"
+    },
+    "미래에셋증권/2026-04-30_포스코인터내셔널_위기는 나의 기회.pdf": {
+      "sha256": "a5ae3c83454cda3e3d5dd33d775d18acaa855a0247a5d180972cde8dfd9f48b7",
+      "broker": "미래에셋증권",
+      "report_date": "2026-04-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:06.873938+00:00"
+    },
+    "미래에셋증권/2026-07-30_포스코인터내셔널_위기에 나타난 서프라이즈.pdf": {
+      "sha256": "f1262602671af9ec3c7bda412e9bf39daaa85a2550f9a7bca13ebc712597a03a",
+      "broker": "미래에셋증권",
+      "report_date": "2026-07-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:06.873938+00:00"
+    },
+    "메리츠증권/2026-01-29_포스코인터내셔널_4Q25 Review 견조한 실적, 기대되는 투자.pdf": {
+      "sha256": "367073e8dd33610239c6885f160b262f6b653ec87e65a17a7895890b98096a06",
+      "broker": "메리츠증권",
+      "report_date": "2026-01-29",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:10.444939+00:00"
+    },
+    "메리츠증권/2026-04-30_포스코인터내셔널_1Q26 Review 실적과 신사업 모두 기대.pdf": {
+      "sha256": "d0e04b119f1d4ba951c29a054bfe0e729249a66839ab7f0d705417ae91fd934d",
+      "broker": "메리츠증권",
+      "report_date": "2026-04-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:10.444939+00:00"
+    },
+    "삼성증권/2026-03-19_포스코인터내셔널_Stable core business, promising new businesses_영문.pdf": {
+      "sha256": "b4ed7d331b3e63b63b0a86991167ccc4271ddb1c5bfa3de62a11471e19e2d514",
+      "broker": "삼성증권",
+      "report_date": "2026-03-19",
+      "status": "skipped_redundant_english",
+      "processed_at": "2026-12-12T07:16:35.077437+00:00"
+    },
+    "삼성증권/2026-05-11_포스코인터내셔널_Supportive environment and proven capabilities_영문.pdf": {
+      "sha256": "7f90392ec41860bcd7f156af9969def569daf1e2a9fe148a71d34836c13eae6a",
+      "broker": "삼성증권",
+      "report_date": "2026-05-11",
+      "status": "skipped_redundant_english",
+      "processed_at": "2026-12-12T07:16:35.080866+00:00"
+    },
+    "삼성증권/2026-01-30_포스코인터내셔널_안정적 실적과 다양한 모멘텀.pdf": {
+      "sha256": "790fe101ef932ff39f78f630daf1c9a03a438b2023d0e5e8d01b87dc4d718792",
+      "broker": "삼성증권",
+      "report_date": "2026-01-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:14.686721+00:00"
+    },
+    "삼성증권/2026-03-18_포스코인터내셔널_안정적인 기존 사업, 기대되는 신사업.pdf": {
+      "sha256": "d71b50cbb065e354a433fedc6eab24492afac8fcf52ad7bc84739077dd33775b",
+      "broker": "삼성증권",
+      "report_date": "2026-03-18",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:14.686721+00:00"
+    },
+    "삼성증권/2026-05-04_포스코인터내셔널_우호적 영업 환경과 갖춰진 역량.pdf": {
+      "sha256": "9aa849402852c7f30f518e22518e5ec134b497c20a9beb2357875964d500e376",
+      "broker": "삼성증권",
+      "report_date": "2026-05-04",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:14.686721+00:00"
+    },
+    "삼성증권/2026-07-23_포스코인터내셔널_Solid earnings create opportunities_영문.pdf": {
+      "sha256": "9882ae3620a9c27db3c49606597922a0cb7855958eea1ad6d0449b3a429bfaff",
+      "broker": "삼성증권",
+      "report_date": "2026-07-23",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:14.686721+00:00"
+    },
+    "삼성증권/2026-08-03_포스코인터내셔널_Earnings prove resilience again_영문.pdf": {
+      "sha256": "0f11be15a849f0c78d92c0dff3581bcc395eeb9a9236d9e58cf8f2a2d1676083",
+      "broker": "삼성증권",
+      "report_date": "2026-08-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:14.686721+00:00"
+    },
+    "상상인증권/2026-07-13_포스코인터내셔널_아직 끝나지 않은 내러티브.pdf": {
+      "sha256": "c68379d8c7308748b5631b81bf59af898f27a47307b9356125daa929a3bec5c0",
+      "broker": "상상인증권",
+      "report_date": "2026-07-13",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:21.742181+00:00"
+    },
+    "신한투자증권/2026-03-19_포스코인터내셔널_모빌리티 밸류데이 후기 청사진 구체화.pdf": {
+      "sha256": "bfdd930bb662ddf27cdd163fc068a42df28532acbc234c0a00f370357cf3efd9",
+      "broker": "신한투자증권",
+      "report_date": "2026-03-19",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:43.658689+00:00"
+    },
+    "신한투자증권/2026-05-04_포스코인터내셔널_앞으로가 더 기대되는 실적.pdf": {
+      "sha256": "424a9c2766f13c0bb415b094ef953aeaf908c2337b10611b65fe78cc5967cbae",
+      "broker": "신한투자증권",
+      "report_date": "2026-05-04",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:43.658689+00:00"
+    },
+    "신한투자증권/2026-07-31_포스코인터내셔널_또 다시 어닝 서프라이즈.pdf": {
+      "sha256": "5e4ca863a027486740833411ca27982892ff8fc5df918648a75a5d8271e504fb",
+      "broker": "신한투자증권",
+      "report_date": "2026-07-31",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:17:43.658689+00:00"
+    },
+    "키움증권/2026-01-30_포스코인터내셔널_배당성장주로서 매력 부각.pdf": {
+      "sha256": "7d8ce660abe484987f0b5557607c4b3ddad84805de9feb00c775b7e77c442571",
+      "broker": "키움증권",
+      "report_date": "2026-01-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:01.709983+00:00"
+    },
+    "키움증권/2026-05-04_포스코인터내셔널_1Q26 Review 순조로운 출발.pdf": {
+      "sha256": "6e504f4c1bc7477ed2b24c0f9919e5420aae6187982355d5583d01e01c685731",
+      "broker": "키움증권",
+      "report_date": "2026-05-04",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:01.709983+00:00"
+    },
+    "키움증권/2026-07-23_포스코인터내셔널_반전의 시간.pdf": {
+      "sha256": "46452a293ae7b21f4f176c36aa646edbc1f2adcab649af9d5f312dd4cb100b88",
+      "broker": "키움증권",
+      "report_date": "2026-07-23",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:01.709983+00:00"
+    },
+    "키움증권/2026-07-31_포스코인터내셔널_한층 더 단단해진 체력.pdf": {
+      "sha256": "96e859141c85b8354cf492736c28b26355834266f47e9b492130fe259fdec7d6",
+      "broker": "키움증권",
+      "report_date": "2026-07-31",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:01.709983+00:00"
+    },
+    "유진투자증권/2026-01-30_포스코인터내셔널_실적 + 주주 환원 + 장기 모멘텀.pdf": {
+      "sha256": "26888eec75f34de1aa33101dd79dbda8fdb510060a0d57c2545e3c3ca13a927d",
+      "broker": "유진투자증권",
+      "report_date": "2026-01-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:04.499848+00:00"
+    },
+    "유진투자증권/2026-05-04_포스코인터내셔널_SENEX 증산, 팜 실적 반영으로 구조적 성장 전망.pdf": {
+      "sha256": "d5862ea2431ac8398c37dde2ba7b231d9037b00645aeec27b8e9b17ad538345f",
+      "broker": "유진투자증권",
+      "report_date": "2026-05-04",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:04.499848+00:00"
+    },
+    "유진투자증권/2026-07-31_포스코인터내셔널_팜과 에너지의 동반 성장, 분기 최대 이익 경신.pdf": {
+      "sha256": "48185a3d5bdd3e46faabeb6509e0bad4c318e63ae711e3f645d4c391b5c6b695",
+      "broker": "유진투자증권",
+      "report_date": "2026-07-31",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:04.499848+00:00"
+    },
+    "유안타증권/2026-01-12_포스코인터내셔널_알고 보면 심플하다.pdf": {
+      "sha256": "50c1164a956fd48ecd3a9cffeaaff147b38f9a6f9c7160b6a981fcd2025a3d8d",
+      "broker": "유안타증권",
+      "report_date": "2026-01-12",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:07.839967+00:00"
+    },
+    "유안타증권/2026-04-17_포스코인터내셔널_상사를 넘어, 에너지로 증명되는 성장.pdf": {
+      "sha256": "9dfac36718f2563e42f094b1683004035f77f75d3f0679f071b054ec4cef770f",
+      "broker": "유안타증권",
+      "report_date": "2026-04-17",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:07.839967+00:00"
+    },
+    "유안타증권/2026-05-04_포스코인터내셔널_에너지와 팜, 이익 레벨을 올린다.pdf": {
+      "sha256": "3f3a0435691aaaab292c27616ab318d91fdb258b2e63a44d113855b9dea8ff29",
+      "broker": "유안타증권",
+      "report_date": "2026-05-04",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:07.839967+00:00"
+    },
+    "유안타증권/2026-07-16_포스코인터내셔널_또 서프라이즈인데, 주가는 너무 싸다.pdf": {
+      "sha256": "26f8744e13aaa8192fa1c6550a622da630cdb87de9009e296b644204c0bcb04a",
+      "broker": "유안타증권",
+      "report_date": "2026-07-16",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:07.839967+00:00"
+    },
+    "유안타증권/2026-07-31_포스코인터내셔널_난세에 더 빛나는 실적.pdf": {
+      "sha256": "fcc661a6a3e96c653dd70f18223f9dedd478165bbdb822edbd683c94c45089a8",
+      "broker": "유안타증권",
+      "report_date": "2026-07-31",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:07.839967+00:00"
+    },
+    "하나증권/2026-01-20_포스코인터내셔널_꾸준하고 안정적인 성장 기조.pdf": {
+      "sha256": "67d50893637ab40ca5fb6350b63af85d3be0fbbb963bbbc43c9cf1b2fcb67d19",
+      "broker": "하나증권",
+      "report_date": "2026-01-20",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:20.150573+00:00"
+    },
+    "하나증권/2026-01-30_포스코인터내셔널_다시 증익 구간 진입.pdf": {
+      "sha256": "c5fec81d819580660f83382e86c3c8f120fc2b461c1ace5a75cf5bd9a2664ae7",
+      "broker": "하나증권",
+      "report_date": "2026-01-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:20.150573+00:00"
+    },
+    "하나증권/2026-03-17_포스코인터내셔널_모빌리티사업 밸류데이 후기.pdf": {
+      "sha256": "53b62696c0bbdf947e6a25f1a4db9a0c8c2c5b1db3f721188d64523063397141",
+      "broker": "하나증권",
+      "report_date": "2026-03-17",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:20.150573+00:00"
+    },
+    "하나증권/2026-05-04_포스코인터내셔널_신사업 이익 기여도 증가 확인.pdf": {
+      "sha256": "6bec48db1de633bd1ebdc725a9ffe13baab498bb549d1fc0aa3b93de891d3321",
+      "broker": "하나증권",
+      "report_date": "2026-05-04",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:20.150573+00:00"
+    },
+    "하나증권/2026-07-31_포스코인터내셔널_분기 최대 이익 경신.pdf": {
+      "sha256": "1f12fcd30fb3c12603aa33feb03302b415e6a57c79e44aad5579c334a452ca5d",
+      "broker": "하나증권",
+      "report_date": "2026-07-31",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:18:20.150573+00:00"
+    },
+    "DB증권/2026-09-17_포스코인터내셔널_미국 셰일가스 자산 인수 Comment.pdf": {
+      "sha256": "e06bb8f2b1e7fd69b502248626283df224bfc747b3da56559bd7e7c31ea194b4",
+      "broker": "DB증권",
+      "report_date": "2026-09-17",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:22:06.097482+00:00"
+    },
+    "iM증권/2026-09-21_포스코인터내셔널_미국산 LNG 확보로 트레이딩 밸류업 및 유가상승 수혜.pdf": {
+      "sha256": "9e002f197509e459734af1defb0b617a7293ab0cc24eecc3734d9cda42ab1f55",
+      "broker": "iM증권",
+      "report_date": "2026-09-21",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:22:16.385526+00:00"
+    },
+    "메리츠증권/2026-09-22_포스코인터내셔널_투자하고, 벌고, 환원하고.pdf": {
+      "sha256": "a933ac2a63b748b49c1fe8dc5ccfe1b043410469af1adef2aca1fe0c93c2dce6",
+      "broker": "메리츠증권",
+      "report_date": "2026-09-22",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:22:20.455746+00:00"
+    },
+    "미래에셋증권/2026-09-18_포스코인터내셔널_검증된 美 상류자산 확보로 완성될 LNG 밸류체인.pdf": {
+      "sha256": "2f5808631944737d32a3ff7247e8576d4eba882547a1d960d12811c8386207f4",
+      "broker": "미래에셋증권",
+      "report_date": "2026-09-18",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:22:22.986669+00:00"
+    },
+    "삼성증권/2026-09-18_포스코인터내셔널_US gas asset acquisition to lift LNG business_영문.pdf": {
+      "sha256": "237823e586ee8df0f0cdae30d44d65f5e26185730dc2476a9fe40c32f190d24e",
+      "broker": "삼성증권",
+      "report_date": "2026-09-18",
+      "status": "skipped_redundant_english",
+      "processed_at": "2026-12-12T07:22:06.104939+00:00"
+    },
+    "삼성증권/2026-09-16_포스코인터내셔널_미국 가스전 인수, LNG 사업 역량 강화 목적.pdf": {
+      "sha256": "f5793a1859f8e5407833eeb02b1141afee452b537ff593b6551797fe1831ee9b",
+      "broker": "삼성증권",
+      "report_date": "2026-09-16",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:22:40.728526+00:00"
+    },
+    "하나증권/2026-09-17_포스코인터내셔널_북미 가스전 인수로 LNG 밸류체인 완성.pdf": {
+      "sha256": "2a8add70480ad871aab8b550ef4f6dd5dcbcbfc0af701b460d6df247ee00c2f2",
+      "broker": "하나증권",
+      "report_date": "2026-09-17",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:22:45.978785+00:00"
+    },
+    "흥국증권/2026-09-11_포스코인터내셔널_사업역량 강화와 성장동력 확보.pdf": {
+      "sha256": "fd8cc9c6ae10d736565620f4b6adc438154fe508ed3dc89fe32b21f4bd5a1661",
+      "broker": "흥국증권",
+      "report_date": "2026-09-11",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:22:49.877444+00:00"
+    },
+    "신한투자증권/2026-09-17_포스코인터내셔널_美 가스전 인수로 LNG 밸류체인 강화.pdf": {
+      "sha256": "a52b966bbd3de83a9448b4d172ade68159383ad9c390a2bd88022091b00b5f57",
+      "broker": "신한투자증권",
+      "report_date": "2026-09-17",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:22:54.596760+00:00"
+    },
+    "상상인증권/2026-10-01_포스코인터내셔널_예상보다 높아진 3분기 이익 기대감.pdf": {
+      "sha256": "3303eeb775e300e966b8d7f228c7e17a1b2d72fbc165ce5599c3c2db5fee6fa5",
+      "broker": "상상인증권",
+      "report_date": "2026-10-01",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:24:59.018871+00:00"
+    },
+    "DB증권/2026-10-12_포스코인터내셔널_계절성도 이기는 좋은 실적.pdf": {
+      "sha256": "686633085293bd3fc9179dca564dcddc434822a7f09b897788d077f76382e7a4",
+      "broker": "DB증권",
+      "report_date": "2026-10-12",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:25:02.211191+00:00"
+    },
+    "삼성증권/2026-10-16_포스코인터내셔널_Inorganic growth to continue_영문.pdf": {
+      "sha256": "fe32e9bed14e519d4857e6a0bb3ee72167981f97128d4a5fc221a9879d6f4e87",
+      "broker": "삼성증권",
+      "report_date": "2026-10-16",
+      "status": "skipped_redundant_english",
+      "processed_at": "2026-12-12T07:24:27.248667+00:00"
+    },
+    "삼성증권/2026-10-08_포스코인터내셔널_Inorganic growth가 지속된다!.pdf": {
+      "sha256": "e6465bb06fc5e622934bdf28edf535907640ab2e477e064684bcc7ec2d80abd4",
+      "broker": "삼성증권",
+      "report_date": "2026-10-08",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:25:03.047025+00:00"
+    },
+    "신한투자증권/2026-10-14_포스코인터내셔널_넓어지는 사업 영토, 높아지는 이익 체력.pdf": {
+      "sha256": "f9521d583d9cf6a1e886f3595e5395d0a70ee4ba8f05f6172bf94d8843dd9c85",
+      "broker": "신한투자증권",
+      "report_date": "2026-10-14",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:25:03.292169+00:00"
+    },
+    "유안타증권/2026-10-13_포스코인터내셔널_이익 기반이 넓어진다.pdf": {
+      "sha256": "7d8f012a97bac39cdd702eabf71d510a77ab0c6cb421340ec7d9862642016261",
+      "broker": "유안타증권",
+      "report_date": "2026-10-13",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:25:25.559035+00:00"
+    },
+    "키움증권/2026-10-12_포스코인터내셔널_자산 인수 성과 확인.pdf": {
+      "sha256": "6d39e8c6dafdfbc3c515890eb45bf932d25d2a8516d963cc9788fb8317001f6f",
+      "broker": "키움증권",
+      "report_date": "2026-10-12",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:25:29.699877+00:00"
+    },
+    "하나증권/2026-10-01_포스코인터내셔널_에너지 위기에서 돈을 버는 실력.pdf": {
+      "sha256": "1313fd18ffe0e1ca5ca3d5ab319d41c45d24e7bc454181c7ddb23d98a205e07e",
+      "broker": "하나증권",
+      "report_date": "2026-10-01",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:25:35.694025+00:00"
+    },
+    "IBK투자증권/2026-11-03_포스코인터내셔널_분산된 이익원, 넓어지는 LNG 기회.pdf": {
+      "sha256": "91ace427e153735b6dd8a44bcbed08e0b9e48364112287d0c901326842376194",
+      "broker": "IBK투자증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:27:17.558337+00:00"
+    },
+    "다올투자증권/2026-11-03_포스코인터내셔널_실망시키는 법이 없다.pdf": {
+      "sha256": "e595945311f9eda66d1b21b1c329d469278fa8513f8d33afbdb935ce3194fd97",
+      "broker": "다올투자증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:27:20.784830+00:00"
+    },
+    "다올투자증권/2026-11-30_포스코인터내셔널_팜 밸류데이 후기 뿌린대로 거둔다.pdf": {
+      "sha256": "3660ed404fee96f1372e56379cac24abb5bdb48ea77e330306128c8175215099",
+      "broker": "다올투자증권",
+      "report_date": "2026-11-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:27:20.784830+00:00"
+    },
+    "메리츠증권/2026-11-02_포스코인터내셔널_3Q26 Review 원자재 가격 상승 효과 본격화.pdf": {
+      "sha256": "fb34c41c0a3a1440d2be99b2c76866b5c580806accc87e12f6aa56bb13fc4dde",
+      "broker": "메리츠증권",
+      "report_date": "2026-11-02",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:27:22.721708+00:00"
+    },
+    "미래에셋증권/2026-11-03_포스코인터내셔널_탄탄한 실적, 더해지는 성장 요인.pdf": {
+      "sha256": "3e6c2f8eb824cf5837e9fee6864d9ed2fab74f982b065ed2f0e2af7156bf85ef",
+      "broker": "미래에셋증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:27:34.720193+00:00"
+    },
+    "미래에셋증권/2026-11-30_포스코인터내셔널_인도네시아 팜 밸류데이 PAR도 BIA처럼.pdf": {
+      "sha256": "e8c6ba6dae99bfa70d112f374cbe2979919215b4b9e6f3e4921cb63b961b881b",
+      "broker": "미래에셋증권",
+      "report_date": "2026-11-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:27:34.720193+00:00"
+    },
+    "유진투자증권/2026-11-03_포스코인터내셔널_3분기 연속 서프라이즈.pdf": {
+      "sha256": "6469c3632ccb9feb7ad51152823631fc1a681b585c8d2c991798f911090af5c6",
+      "broker": "유진투자증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:27:55.229032+00:00"
+    },
+    "유안타증권/2026-11-03_포스코인터내셔널_성장은 계속되는데, 가격은 더 싸졌다.pdf": {
+      "sha256": "26a93f3866eb3b22c88fc0b0e021e4cd0ed88ef58009b26f83710697ae963135",
+      "broker": "유안타증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:27:56.254906+00:00"
+    },
+    "삼성증권/2026-11-06_포스코인터내셔널_Energy business still strong_영문.pdf": {
+      "sha256": "92fc89b9ee10e267680212d333b0f41a30520a8db73f693c41935bc7f12b31e6",
+      "broker": "삼성증권",
+      "report_date": "2026-11-06",
+      "status": "skipped_redundant_english",
+      "processed_at": "2026-12-12T07:27:17.565262+00:00"
+    },
+    "삼성증권/2026-11-03_포스코인터내셔널_에너지 사업의 견고한 실적 흐름 지속.pdf": {
+      "sha256": "fc667b57d781266f8524e9aef2537234446c0d615f3214b44faa7b90bd6797ea",
+      "broker": "삼성증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:27:57.423034+00:00"
+    },
+    "신한투자증권/2026-11-03_포스코인터내셔널_본업 견조, 성장 지속.pdf": {
+      "sha256": "7b3d08f71398c1a88ef08f308259e6bfc22a19b85de12dfc9b6e63ddff575a5e",
+      "broker": "신한투자증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:28:12.619476+00:00"
+    },
+    "신한투자증권/2026-11-30_포스코인터내셔널_인도네시아에서 확인한 팜 사업의 가치.pdf": {
+      "sha256": "7f818dcfb3d0606395c794c20f9c6edcb725ad4037fa9cc725bd69c50386a05c",
+      "broker": "신한투자증권",
+      "report_date": "2026-11-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:28:12.619476+00:00"
+    },
+    "하나증권/2026-11-03_포스코인터내셔널_다변화된 포트폴리오의 안정적인 실적.pdf": {
+      "sha256": "5014b80644880c8811463745371122b9270cab42d7235c68907f6b8ac8856b1c",
+      "broker": "하나증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:28:38.144485+00:00"
+    },
+    "하나증권/2026-11-30_포스코인터내셔널_2026 인니팜사업 밸류데이 후기.pdf": {
+      "sha256": "ccdbae04e3e1522030544c05042a0ad1b0fc1fe705637d600919778cd5167f7b",
+      "broker": "하나증권",
+      "report_date": "2026-11-30",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:28:38.144485+00:00"
+    },
+    "키움증권/2026-11-03_포스코인터내셔널_3Q26 Review 또 다시 기대치 상회.pdf": {
+      "sha256": "8cde930689f05dc737cc01fe0957b039469e8cc96950a0e88d85444a87cfe6df",
+      "broker": "키움증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:28:40.367004+00:00"
+    },
+    "흥국증권/2026-11-03_포스코인터내셔널_사업역량 강화, 실적 모멘텀.pdf": {
+      "sha256": "9dee90e8f7abb6c16d9551c485b7898f3dde6157c7897df0dd71765751d50544",
+      "broker": "흥국증권",
+      "report_date": "2026-11-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:28:40.998292+00:00"
+    },
+    "유안타증권/2026-12-08_포스코인터내셔널_인니팜, 꾸준히 벌고 더 커진다.pdf": {
+      "sha256": "ff93a914b72814f6afd4c047cc1890f55364b12d39cb8da47f21dac8cd14890c",
+      "broker": "유안타증권",
+      "report_date": "2026-12-08",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:30:55.757730+00:00"
+    },
+    "DB증권/2026-12-03_포스코인터내셔널_늘어나는 수확, 낮은 주가.pdf": {
+      "sha256": "18c4158a9796cb83c61f6ebcce5dd3615404828a0fb6ef8314be8b7964853ea7",
+      "broker": "DB증권",
+      "report_date": "2026-12-03",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:30:56.609298+00:00"
+    },
+    "IBK투자증권/2026-12-02_포스코인터내셔널_적도에서 키우는 현금흐름 포스코인터내셔널 팜사업 밸류데이 후기.pdf": {
+      "sha256": "a442a185be19c8d6ef9f19d8af0c481f53a4155e08a5da51c96d8af558c5c894",
+      "broker": "IBK투자증권",
+      "report_date": "2026-12-02",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:31:04.284538+00:00"
+    },
+    "자체리포트/포스코인터내셔널-종합리포트-최종본-20261211 복사본.pdf": {
+      "sha256": "3e2996395f6c77326735f07dcabd38efc7cd8cf6830a66e15c6b2b7a7ab11db2",
+      "broker": "자체리포트",
+      "report_date": "2026-12-11",
+      "status": "processed",
+      "processed_at": "2026-12-12T07:31:11.539399+00:00"
+    }
+  },
+  "broker_latest_date": {
+    "iM증권": "2026-09-21",
+    "IBK투자증권": "2026-11-03",
+    "KB증권": "2026-04-30",
+    "다올투자증권": "2026-07-31",
+    "미래에셋증권": "2026-07-30",
+    "메리츠증권": "2026-04-30",
+    "삼성증권": "2026-08-03",
+    "상상인증권": "2026-10-01",
+    "신한투자증권": "2026-09-17",
+    "키움증권": "2026-07-31",
+    "유진투자증권": "2026-07-31",
+    "유안타증권": "2026-11-03",
+    "하나증권": "2026-10-01",
+    "DB증권": "2026-09-17",
+    "흥국증권": "2026-11-03",
+    "자체리포트": "2026-12-11"
+  },
+  "last_synthesized_at": "2026-12-12",
+  "last_synthesis_fingerprint": "856b1b35c7f1e82823f2cb8f4fcea4d25c543ffa5e46db813794aa728eaa9c47"
+}
